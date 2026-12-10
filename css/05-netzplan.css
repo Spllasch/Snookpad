@@ -1,0 +1,29 @@
+/* Netzplan */
+#panel.bar > span[data-for="net"] { flex-wrap:wrap; justify-content:center; }
+#netHint { flex-basis:100%; text-align:center; opacity:.65; }
+#netMode button { min-height:34px; }
+#netMode button.active { background:var(--accent); color:#fff; }
+.ifrows { display:flex; flex-direction:column; gap:6px; margin:0 0 12px; }
+.ifrow { display:grid; grid-template-columns:90px 1fr 120px minmax(80px,auto) 36px; gap:6px; align-items:center; }
+.ifrow.l2 { grid-template-columns:120px 1fr 36px; }
+.ifrow input { min-width:0; margin:0; min-height:36px; padding:0 10px; box-sizing:border-box; }
+.ifrow .conn { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ifinfo { margin:-2px 0 4px 96px; font-size:11px; opacity:.75; font-family:Consolas, monospace; }
+.ifinfo.bad, .ifrows small.bad { color:#c62f37; opacity:1; }
+.ifinfo:empty { display:none; }
+.addif { align-self:flex-start; }
+.pstatus { padding:10px 12px; border-radius:10px; font-weight:600; margin:0 0 8px; }
+.pstatus.ok { background:color-mix(in srgb, #1f8a4c 15%, var(--paper)); color:#167a40; }
+.pstatus.bad { background:color-mix(in srgb, #dc2626 13%, var(--paper)); color:#c62f37; }
+.dark .pstatus.ok { color:#5fd38f; }
+.dark .pstatus.bad { color:#f27a7f; }
+dialog ol { margin:0 0 8px; padding-left:22px; line-height:1.6; }
+.pout { margin:0 0 8px; padding:10px 12px; background:#14151d; color:#d6e2f0; border-radius:10px; font:12px/1.5 Consolas, monospace; white-space:pre-wrap; }
+#toolbar button[data-tool]:not([data-tool=pen]):not([data-tool=marker]):not([data-tool=line])::after { display:none; }
+#netDevices { flex-basis:100%; justify-content:center; margin-bottom:4px; }
+.calpick { flex:1; display:flex; gap:6px; }
+.calpick select { font-weight:650; font-size:15px; }
+.calpick select:first-child { min-width:140px; }
+#cards .fdate { position:absolute; top:24px; left:20px; font-size:12px; font-weight:600; opacity:.6; font-variant-numeric:tabular-nums; }
+#cards .cell > button { position:relative; }
+.brand .logo img { width:100%; height:100%; display:block; object-fit:cover; border-radius:8px; box-shadow:0 0 0 1px var(--edge); }
