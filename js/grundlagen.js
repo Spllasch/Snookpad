@@ -79,8 +79,9 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.33.0";
+const APP_VERSION = "0.34.0";
 const CHANGELOG = [
+  { v: "0.34.0", date: "11.12.2026", neu: ["Sicherung exportieren lädt bei Anmeldung alle Daten direkt aus der Datenbank"] },
   { v: "0.33.0", date: "11.12.2026", neu: ["Registrierung direkt in Snookpad; neue Konten werden erst nach Freigabe aktiv", "Einstellungen › Benutzer (nur Admin): Registrierungen freigeben, Konten sperren, Passwort oder 2FA zurücksetzen, löschen"] },
   { v: "0.32.1", date: "11.12.2026", neu: ["Verbunden mit dem eigenen Snookpad-Server"] },
   { v: "0.32.0", date: "11.12.2026", neu: ["Anmeldung mit Zwei-Faktor-Authentifizierung (Authenticator-App) und eigener Snookpad-Server", "Notizen liegen auf dem Server, der Browser hält eine Kopie; offline weiterarbeiten, später automatisch abgleichen", "Einstellungen › Konto: Abgleich, Passwort ändern, abmelden, überall abmelden", "Auto-Update: neue Versionen werden automatisch übernommen"], besser: ["Feste Dateinamen im Projektordner"] },

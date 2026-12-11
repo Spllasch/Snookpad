@@ -44,8 +44,26 @@ function choice(key, options, number) {
 }
 const note = (text) => { const p = el("p", text); p.className = "snote"; return p; };
 
-function exportAll() {
-  const blob = new Blob([JSON.stringify(snapshot())], { type: "application/json" });
+// Angemeldet: die Sicherung kommt direkt aus der Datenbank auf dem Server.
+// Ohne Konto oder ohne Verbindung: die Kopie in diesem Browser.
+async function exportAll() {
+  let data = null;
+  if (cloudOn() && cloud.token) {
+    $("#state").textContent = "Sicherung wird vom Server geladen …";
+    try {
+      await flush();   // eigene, noch nicht gesendete Änderungen zuerst hochladen
+      const [st, nb] = await Promise.all([api("GET", "/api/state"), api("GET", "/api/notebooks?since=0")]);
+      if (st.data) {
+        const items = new Map(nb.notebooks.filter((n) => !n.deleted).map((n) => [n.id, n.items]));
+        data = { ...st.data, dark: document.documentElement.classList.contains("dark"),
+          books: st.data.books.map((b) => ({ ...b, list: b.list.map((s) => ({ ...s, list: s.list.map((p) => ({ ...p, items: items.get(p.id) || [] })) })) })) };
+      }
+    } catch {}
+    toast(data ? (pendingCount() ? "Aus der Datenbank exportiert. Einige Änderungen dieses Geräts warten noch auf den Upload." : "Aus der Datenbank exportiert")
+      : "Server nicht erreichbar: Kopie aus diesem Browser exportiert");
+    cloudStatus();
+  }
+  const blob = new Blob([JSON.stringify(data || snapshot())], { type: "application/json" });
   const link = el("a", "");
   link.href = URL.createObjectURL(blob);
   link.download = `snookpad-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
@@ -212,7 +230,7 @@ function renderSettings(tab) {
     navigator.storage?.estimate?.().then(({ usage: used }) => { usage.textContent = (used / 1048576).toFixed(1) + " MB belegt"; });
     const wipe = el("button", "Alles löschen …", () => ask("Wirklich ALLE Notizen löschen? Das lässt sich nicht rückgängig machen.", [["Alles löschen", () => { books = []; settingsReturn = "home"; save(); closeSettings(); }]]));
     wipe.className = "danger";
-    add(setRow("Sicherung exportieren", days === null ? "Noch nie gesichert" : days === 0 ? "Zuletzt heute gesichert" : `Zuletzt vor ${days} Tagen gesichert`, el("button", "Exportieren", exportAll)),
+    add(setRow("Sicherung exportieren", (cloudOn() && cloud.token ? "Alle Daten aus der Datenbank · " : "") + (days === null ? "Noch nie gesichert" : days === 0 ? "Zuletzt heute gesichert" : `Zuletzt vor ${days} Tagen gesichert`), el("button", "Exportieren", exportAll)),
       setRow("Sicherung importieren", "Aus einer exportierten Datei wiederherstellen", el("button", "Importieren …", importAll)),
       setRow("Erinnerung", "Hinweis auf der Startseite, wenn die letzte Sicherung zu lange her ist", seg("backupDays", [["Aus", 0], ["Wöchentlich", 7], ["Monatlich", 30]])),
       setRow("Speicher", "Belegter Platz im Browser", usage),

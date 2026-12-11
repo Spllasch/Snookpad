@@ -1,6 +1,6 @@
 // Service Worker: Snookpad offline verfügbar machen
 // Diese Datei wird beim Bauen erzeugt (Version und Dateiliste trägt build.py ein).
-const VERSION = "0.33.0";
+const VERSION = "0.34.0";
 const APP = "snookpad-" + VERSION, EXTRA = "snookpad-extra";
 const FILES = [
   "./",
