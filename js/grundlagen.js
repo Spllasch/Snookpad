@@ -79,8 +79,9 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.34.0";
+const APP_VERSION = "0.35.0";
 const CHANGELOG = [
+  { v: "0.35.0", date: "11.12.2026", neu: ["Benutzerverwaltung als Tabelle: Status, Rolle, 2FA, Registrierung, letzte Aktivität, Speicher", "Filter (wartend, ohne 2FA, gesperrt, Admins) und Sortierung per Klick auf die Spalte"] },
   { v: "0.34.0", date: "11.12.2026", neu: ["Sicherung exportieren lädt bei Anmeldung alle Daten direkt aus der Datenbank"] },
   { v: "0.33.0", date: "11.12.2026", neu: ["Registrierung direkt in Snookpad; neue Konten werden erst nach Freigabe aktiv", "Einstellungen › Benutzer (nur Admin): Registrierungen freigeben, Konten sperren, Passwort oder 2FA zurücksetzen, löschen"] },
   { v: "0.32.1", date: "11.12.2026", neu: ["Verbunden mit dem eigenen Snookpad-Server"] },

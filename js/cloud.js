@@ -514,6 +514,8 @@ function accountPane(add) {
 }
 
 // ---------- Einstellungen: Benutzer (nur Admin) ----------
+// Benutzerverwaltung als Tabelle: Filter, Sortierung per Spaltenkopf, Aktionen je Konto
+const usersView = { filter: "all", sort: "status", dir: 1 };
 async function usersPane(pane) {
   const box = el("div", "");
   box.className = "ulist";
@@ -522,31 +524,94 @@ async function usersPane(pane) {
   let list;
   try { list = (await api("GET", "/api/admin/users")).users; }
   catch (e) { box.replaceChildren(el("p", e.offline ? "Server nicht erreichbar." : e.message)); return; }
-  const label = { active: "aktiv", pending: "wartet auf Freigabe", blocked: "gesperrt" };
-  const act = (email, action, confirmText) => async () => {
-    const run = async () => {
-      try {
-        const r = await api("POST", "/api/admin/user", { email, action });
-        if (r.password) ask(`Neues Passwort für ${email}: ${r.password} – gib es der Person weiter. Alle ihre Geräte wurden abgemeldet.`, []);
-        renderSettings("Benutzer");
-      } catch (e) { toast(e.message); }
-    };
-    if (confirmText) ask(confirmText, [["Ja", run]]); else run();
+  const label = { active: "aktiv", pending: "wartet", blocked: "gesperrt" };
+  const run = (email, action) => async () => {
+    try {
+      const r = await api("POST", "/api/admin/user", { email, action });
+      if (r.password) ask(`Neues Passwort für ${email}: ${r.password} – gib es der Person weiter. Alle ihre Geräte wurden abgemeldet.`, []);
+      renderSettings("Benutzer");
+    } catch (e) { toast(e.message); }
   };
-  const rows = list.map((u) => {
-    const ctl = el("div", "");
-    ctl.className = "sctl";
-    const b = (text, action, confirmText, danger) => { const x = el("button", text, act(u.email, action, confirmText)); if (danger) x.className = "danger"; ctl.append(x); };
-    if (u.status === "pending") { b("Freigeben", "approve"); b("Ablehnen", "delete", `Registrierung von ${u.email} ablehnen und löschen?`, true); }
-    else if (!u.me) {
-      if (u.status === "blocked") b("Entsperren", "unblock"); else b("Sperren", "block", `${u.email} sperren? Alle Geräte werden sofort abgemeldet.`);
-      b("Neues Passwort", "password", `Neues Passwort für ${u.email} erzeugen?`);
-      if (u.tfa) b("2FA zurücksetzen", "reset-2fa", `2FA für ${u.email} zurücksetzen? Beim nächsten Login wird sie neu eingerichtet.`);
-      b(u.admin ? "Admin entfernen" : "Zum Admin machen", u.admin ? "unadmin" : "admin");
-      b("Löschen", "delete", `${u.email} mit allen Notizen endgültig löschen?`, true);
-    }
-    const seen = u.seen ? new Date(u.seen).toLocaleDateString("de-DE") : "noch nie";
-    return setRow(u.email + (u.me ? " (du)" : ""), `${label[u.status]}${u.admin ? " · Admin" : ""} · 2FA ${u.tfa ? "eingerichtet" : "fehlt"} · zuletzt aktiv: ${seen} · ${u.mb} MB`, ctl);
-  });
-  box.replaceChildren(...rows);
+  const confirmRun = (email, action, text) => text ? () => ask(text, [["Ja", run(email, action)]]) : run(email, action);
+  const menu = (u) => {
+    const c = [];
+    c.push(u.status === "blocked" ? ["Entsperren", run(u.email, "unblock")] : ["Sperren", confirmRun(u.email, "block", `${u.email} sperren? Alle Geräte werden sofort abgemeldet.`)]);
+    c.push(["Neues Passwort", confirmRun(u.email, "password", `Neues Passwort für ${u.email} erzeugen?`)]);
+    if (u.tfa) c.push(["2FA zurücksetzen", confirmRun(u.email, "reset-2fa", `2FA für ${u.email} zurücksetzen? Beim nächsten Login wird sie neu eingerichtet.`)]);
+    c.push(u.admin ? ["Admin entfernen", run(u.email, "unadmin")] : ["Zum Admin machen", run(u.email, "admin")]);
+    c.push(["Löschen", confirmRun(u.email, "delete", `${u.email} mit allen Notizen endgültig löschen?`)]);
+    ask(u.email, c);
+  };
+  const filters = {
+    all: ["Alle", () => true],
+    pending: ["Wartend", (u) => u.status === "pending"],
+    no2fa: ["Ohne 2FA", (u) => !u.tfa && u.status !== "pending"],
+    blocked: ["Gesperrt", (u) => u.status === "blocked"],
+    admin: ["Admins", (u) => u.admin],
+  };
+  const order = { pending: 0, active: 1, blocked: 2 };
+  const keyOf = {
+    email: (u) => u.email, status: (u) => order[u.status], admin: (u) => (u.admin ? 0 : 1), tfa: (u) => (u.tfa ? 1 : 0),
+    created: (u) => u.created || 0, seen: (u) => u.seen || 0, mb: (u) => u.mb,
+  };
+  const day = (t) => (t ? new Date(t).toLocaleDateString("de-DE") : "–");
+  const pill = (text, kind) => { const x = el("span", text); x.className = "upill " + kind; return x; };
+  const cell = (...content) => { const td = el("td", ""); td.append(...content); return td; };
+  const draw = () => {
+    const count = (f) => list.filter(filters[f][1]).length;
+    const summary = el("p", `${list.length} ${list.length === 1 ? "Konto" : "Konten"} · ${count("pending")} wartend · ${count("no2fa")} ohne 2FA · ${count("blocked")} gesperrt · ${count("admin")} ${count("admin") === 1 ? "Admin" : "Admins"}`);
+    summary.className = "usum";
+    const bar = el("div", "");
+    bar.className = "seg";
+    Object.entries(filters).forEach(([key, [name]]) => {
+      const b = el("button", `${name} (${count(key)})`, () => { usersView.filter = key; draw(); });
+      if (usersView.filter === key) b.className = "active";
+      bar.append(b);
+    });
+    const cols = [["Mail", "email"], ["Status", "status"], ["Rolle", "admin"], ["2FA", "tfa"], ["Registriert", "created"], ["Aktiv", "seen"], ["Speicher", "mb"], ["", null]];
+    const head = el("tr", "");
+    cols.forEach(([name, key]) => {
+      const th = el("th", name + (key && usersView.sort === key ? (usersView.dir > 0 ? " ▲" : " ▼") : ""));
+      if (key) { th.className = "sortable"; th.onclick = () => { usersView.dir = usersView.sort === key ? -usersView.dir : 1; usersView.sort = key; draw(); }; }
+      head.append(th);
+    });
+    const k = keyOf[usersView.sort];
+    const shown = list.filter(filters[usersView.filter][1])
+      .sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : a.email.localeCompare(b.email)) * (k(a) === k(b) ? 1 : usersView.dir));
+    const rows = shown.map((u) => {
+      const tr = el("tr", "");
+      const ctl = el("div", "");
+      ctl.className = "uact";
+      if (u.status === "pending") {
+        const ok = el("button", "Freigeben", run(u.email, "approve"));
+        ok.className = "primary";
+        const no = el("button", "Ablehnen", confirmRun(u.email, "delete", `Registrierung von ${u.email} ablehnen und löschen?`));
+        no.className = "danger";
+        ctl.append(ok, no);
+      } else if (!u.me) ctl.append(el("button", "Aktionen", () => menu(u)));
+      const mail = cell(el("b", u.email));
+      if (u.me) mail.append(pill("du", "me"));
+      tr.append(mail,
+        cell(pill(label[u.status], u.status)),
+        cell(el("span", u.admin ? "Admin" : "Benutzer")),
+        cell(u.status === "pending" ? el("span", "–") : u.tfa ? pill("✓ eingerichtet", "ok") : pill("✗ fehlt", "bad")),
+        cell(el("span", day(u.created))),
+        cell(el("span", u.seen ? day(u.seen) : "noch nie")),
+        cell(el("span", u.mb + " MB")),
+        cell(ctl));
+      return tr;
+    });
+    const table = el("table", "");
+    table.className = "utable";
+    const thead = el("thead", ""), tbody = el("tbody", "");
+    thead.append(head);
+    tbody.append(...rows);
+    if (!rows.length) { const tr = el("tr", ""), td = el("td", "Keine Konten in dieser Auswahl."); td.colSpan = cols.length; td.className = "uempty"; tr.append(td); tbody.append(tr); }
+    table.append(thead, tbody);
+    const wrap = el("div", "");
+    wrap.className = "uwrap";
+    wrap.append(table);
+    box.replaceChildren(summary, bar, wrap);
+  };
+  draw();
 }

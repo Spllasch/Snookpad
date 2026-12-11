@@ -28,4 +28,25 @@ html.locked body > :not(#auth):not(dialog) { visibility:hidden; }
 /* Hinweis nach einem Update */
 .toast { position:fixed; left:50%; bottom:24px; z-index:60; transform:translateX(-50%); padding:10px 18px; border-radius:12px; background:var(--ink); color:var(--paper); font-size:14px; box-shadow:0 10px 30px rgba(0,0,0,.25); transition:opacity .4s; }
 .alink.plain { align-self:center; border:0; background:none; box-shadow:none; padding:4px; color:var(--accent); text-decoration:underline; cursor:pointer; }
-.ulist .sctl { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+/* Benutzerverwaltung */
+.ulist { display:flex; flex-direction:column; gap:12px; }
+.usum { margin:0; font-size:14px; opacity:.8; }
+.ulist .seg { align-self:flex-start; max-width:100%; overflow-x:auto; }
+.ulist .seg button { white-space:nowrap; }
+.uwrap { overflow-x:auto; border:1px solid var(--edge); border-radius:12px; }
+.utable { width:100%; border-collapse:collapse; font-size:14px; white-space:nowrap; }
+.utable th, .utable td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--edge); }
+.utable tbody tr:last-child td { border-bottom:0; }
+.utable th { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; opacity:.7; background:var(--soft); user-select:none; }
+.utable th.sortable { cursor:pointer; }
+.utable th.sortable:hover { opacity:1; }
+.utable tbody tr:hover { background:var(--soft); }
+.utable td:last-child { width:1%; text-align:right; }
+.uempty { text-align:center !important; opacity:.6; }
+.uact { display:inline-flex; gap:6px; }
+.uact button { min-height:30px; padding:0 10px; font-size:13px; }
+.upill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; }
+.upill.active, .upill.ok { background:rgba(46,160,67,.16); color:#2e9e45; }
+.upill.pending { background:rgba(230,150,20,.18); color:#c47d0a; }
+.upill.blocked, .upill.bad { background:rgba(214,60,60,.15); color:#d23c3c; }
+.upill.me { margin-left:8px; background:var(--soft); color:inherit; font-weight:500; }
