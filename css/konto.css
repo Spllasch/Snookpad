@@ -1,0 +1,31 @@
+/* Anmeldung und Konto (nur mit Snookpad-Server) */
+html.locked body > :not(#auth):not(dialog) { visibility:hidden; }
+#auth { position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:20px; overflow:auto; background:var(--desk); }
+#auth[hidden] { display:none; }
+.acard { box-sizing:border-box; width:min(400px, 100%); display:flex; flex-direction:column; gap:12px; padding:28px 26px; border-radius:18px; background:var(--paper); color:var(--ink); box-shadow:0 18px 48px rgba(20,15,60,.16); }
+.ahead { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+.ahead img { width:44px; height:44px; border-radius:12px; object-fit:cover; }
+.ahead h1 { margin:0; font-size:24px; }
+.acard h2 { margin:4px 0 0; font-size:17px; }
+.acard p { margin:0; line-height:1.45; }
+.acard label { display:flex; flex-direction:column; gap:5px; font-size:13px; font-weight:600; }
+.acard input { box-sizing:border-box; width:100%; min-width:0; font-size:16px; padding:10px 12px; }
+.acard input[name=code] { font-size:22px; letter-spacing:.25em; text-align:center; }
+.acard button.primary { margin-top:6px; padding:11px; font-size:15px; }
+.amsg { font-size:14px; opacity:.85; }
+.amsg:empty { display:none; }
+.amsg.error { color:#c62828; opacity:1; }
+.aqr { align-self:center; width:220px; height:220px; border-radius:10px; image-rendering:pixelated; }
+.alink { align-self:center; font-size:14px; color:var(--accent); }
+.akey { font-size:13px; opacity:.85; }
+.akey code { display:inline-block; margin-top:4px; font-size:14px; letter-spacing:.05em; user-select:all; }
+.arow { display:flex; gap:10px; justify-content:space-between; }
+.arow button { flex:1; }
+#state.warn { color:#c62828; }
+.pwform { display:flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:420px; }
+.pwform input { flex:1 1 160px; }
+.pwform small { flex-basis:100%; }
+/* Hinweis nach einem Update */
+.toast { position:fixed; left:50%; bottom:24px; z-index:60; transform:translateX(-50%); padding:10px 18px; border-radius:12px; background:var(--ink); color:var(--paper); font-size:14px; box-shadow:0 10px 30px rgba(0,0,0,.25); transition:opacity .4s; }
+.alink.plain { align-self:center; border:0; background:none; box-shadow:none; padding:4px; color:var(--accent); text-decoration:underline; cursor:pointer; }
+.ulist .sctl { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }

@@ -14,14 +14,15 @@
 <meta name="apple-mobile-web-app-title" content="Snookpad">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- /PWA -->
-<link rel="stylesheet" href="css/01-grundlayout.css">
-<link rel="stylesheet" href="css/02-oberflaeche.css">
-<link rel="stylesheet" href="css/03-uebersicht.css">
-<link rel="stylesheet" href="css/04-noten.css">
-<link rel="stylesheet" href="css/05-netzplan.css">
-<link rel="stylesheet" href="css/06-schnellsuche.css">
-<link rel="stylesheet" href="css/07-darstellung.css">
-<link rel="stylesheet" href="css/08-handy.css">
+<link rel="stylesheet" href="css/grundlayout.css">
+<link rel="stylesheet" href="css/oberflaeche.css">
+<link rel="stylesheet" href="css/uebersicht.css">
+<link rel="stylesheet" href="css/noten.css">
+<link rel="stylesheet" href="css/netzplan.css">
+<link rel="stylesheet" href="css/schnellsuche.css">
+<link rel="stylesheet" href="css/darstellung.css">
+<link rel="stylesheet" href="css/konto.css">
+<link rel="stylesheet" href="css/handy.css">
 
 </head>
 <body>
@@ -63,7 +64,7 @@
       <button id="settingsBtn2" class="icon" data-icon="gear" title="Einstellungen" aria-label="Einstellungen"></button>
     </div>
   </header>
-  <header id="toolbar"><div class="tools"><button data-tool="pen" title="Stift (P)" aria-label="Stift"><span data-icon="pen"></span><small>Stift</small></button><button data-tool="marker" title="Marker (M)" aria-label="Marker"><span data-icon="marker"></span><small>Marker</small></button><button data-tool="line" title="Linie (L)" aria-label="Linie"><span data-icon="line"></span><small>Linie</small></button><button data-tool="eraser" title="Radierer (E)" aria-label="Radierer"><span data-icon="eraser"></span><small>Radierer</small></button><span class="sep"></span><button data-tool="text" title="Text (T)" aria-label="Text"><span data-icon="text"></span><small>Text</small></button><button data-tool="note" title="Post-it" aria-label="Post-it"><span data-icon="note"></span><small>Post-it</small></button><button data-tool="sticker" title="Sticker" aria-label="Sticker"><span data-icon="star"></span><small>Sticker</small></button><button data-tool="net" title="Netzplan" aria-label="Netzplan"><span data-icon="network"></span><small>Netzplan</small></button></div>
+  <header id="toolbar"><div class="tools"><button data-tool="pen" title="Stift (P)" aria-label="Stift"><span data-icon="pen"></span><small>Stift</small></button><button data-tool="marker" title="Marker (M)" aria-label="Marker"><span data-icon="marker"></span><small>Marker</small></button><button data-tool="line" title="Linie (L)" aria-label="Linie"><span data-icon="line"></span><small>Linie</small></button><button data-tool="shape" title="Formen (F)" aria-label="Formen"><span data-icon="shapes"></span><small>Formen</small></button><button data-tool="eraser" title="Radierer (E)" aria-label="Radierer"><span data-icon="eraser"></span><small>Radierer</small></button><span class="sep"></span><button data-tool="lasso" title="Auswahl (S)" aria-label="Auswahl"><span data-icon="lasso"></span><small>Auswahl</small></button><button data-tool="text" title="Text (T)" aria-label="Text"><span data-icon="text"></span><small>Text</small></button><button data-tool="note" title="Post-it" aria-label="Post-it"><span data-icon="note"></span><small>Post-it</small></button><button data-tool="sticker" title="Sticker" aria-label="Sticker"><span data-icon="star"></span><small>Sticker</small></button><button data-tool="net" title="Netzplan" aria-label="Netzplan"><span data-icon="network"></span><small>Netzplan</small></button></div>
   </header>
   <header id="textbar" hidden>
     <select id="font" aria-label="Schriftart"><option>Calibri</option><option>Arial</option><option>Times New Roman</option><option>Cambria</option><option>Verdana</option><option>Georgia</option><option>Tahoma</option><option>Trebuchet MS</option><option>Segoe UI</option><option>Courier New</option><option>Consolas</option><option>Comic Sans MS</option></select>
@@ -79,12 +80,15 @@
     <div id="hints"></div>
   </header>
   <div id="panel" hidden>
-    <div data-for="pen line marker" id="penColors" class="swatches"></div>
-    <span data-for="pen"><select id="pentype" aria-label="Stiftart"><option value="pen">Kugelschreiber</option><option value="pencil">Bleistift</option><option value="brush">Pinsel</option></select></span>
+    <div data-for="pen line marker shape lasso" id="penColors" class="swatches"></div>
+    <span data-for="pen"><select id="pentype" aria-label="Stiftart"><option value="pen">Kugelschreiber</option><option value="pencil">Bleistift</option><option value="brush">Pinsel</option></select> <label class="switch" title="Schiefe Linien werden gerade, gezeichnete Kreise, Dreiecke, Rechtecke usw. werden zu sauberen Formen (G)"><input id="snap" type="checkbox"><span>Auto-Form</span></label></span>
     <span data-for="line"><select id="shape" aria-label="Form"><option value="straight">Gerade</option><option value="curve">Kurve</option></select> <select id="arrow" aria-label="Pfeilspitze"><option value="">Ohne Spitze</option><option value="end">Pfeil am Ende</option><option value="both">Pfeil an beiden Enden</option></select></span>
-    <span data-for="pen marker line"><select id="size" aria-label="Stärke"><option value="0.6">Dünn</option><option value="1" selected>Mittel</option><option value="2.2">Dick</option></select> <select id="lineStyle" aria-label="Linienart"><option value="">Durchgezogen</option><option value="1">Gepunktet</option></select></span>
+    <span data-for="pen marker line shape"><select id="size" aria-label="Stärke"><option value="0.6">Dünn</option><option value="1" selected>Mittel</option><option value="2.2">Dick</option></select> <select id="lineStyle" aria-label="Linienart"><option value="">Durchgezogen</option><option value="1">Gepunktet</option></select></span>
     <span data-for="eraser"><label class="range">Größe <input type="range" id="eraserSize" min="4" max="80" value="14"> <output id="eraserOut">14 px</output></label> <select id="rubber" aria-label="Radierer"><option value="part">Radiert teilweise</option><option value="all">Radiert ganzes Objekt</option></select></span>
     <div data-for="sticker" class="grid" id="stickers"></div>
+    <div data-for="shape" class="grid" id="shapes"></div>
+    <span data-for="lasso" class="selbar"><button id="selDup">Duplizieren</button><button id="selCopy">Kopieren</button><button id="selCut">Ausschneiden</button><button id="selPaste">Einfügen</button><button id="selDel" class="danger" data-icon="trash">Löschen</button><small id="lassoHint"></small></span>
+    <span data-for="shape"><select id="shapeFill" aria-label="Füllung"><option value="">Ohne Füllung</option><option value="soft">Leicht gefüllt</option><option value="full">Gefüllt</option></select></span>
     <span data-for="net"><div id="netDevices" class="grid"></div><span class="seg" id="netMode"><button data-m="move">Geräte bearbeiten</button><button data-m="cable">Kabel ziehen</button><button data-m="ping">Ping</button></span>
       <select id="medium" aria-label="Kabelart"><option value="copper">Kupfer (LAN)</option><option value="fiber">Glasfaser</option><option value="wifi">WLAN</option></select>
       <label class="switch"><input id="netInfo" type="checkbox" checked><span>IP-Infos anzeigen</span></label>
@@ -101,7 +105,7 @@
       <option value="grid">Kariert</option>
       <option value="dots">Gepunktet</option>
       <option value="table">Tabelle</option>
-      <option value="cornell">Cornell (Mitschrift)</option>
+      <option value="graph">Koordinatensystem</option>
       <option value="mindmap">Mindmap</option>
       <option value="net">Netzplan</option>
     </select></span>
@@ -115,30 +119,35 @@
 <div id="settings" hidden></div>
 <dialog id="pick"></dialog>
 <div id="rich" hidden></div>
-<script src="js/01-grundlagen.js"></script>
-<script src="js/02-einstellungen-speichern.js"></script>
-<script src="js/03-zeichnen.js"></script>
-<script src="js/04-seiten.js"></script>
-<script src="js/05-text.js"></script>
-<script src="js/06-radierer-loeschen.js"></script>
-<script src="js/07-sticker-diagramme.js"></script>
-<script src="js/08-farben.js"></script>
-<script src="js/09-autokorrektur.js"></script>
-<script src="js/10-tastenkuerzel.js"></script>
-<script src="js/11-einstellungsseite.js"></script>
-<script src="js/12-uebersicht.js"></script>
-<script src="js/13-noten.js"></script>
-<script src="js/14-uebersicht-widgets.js"></script>
-<script src="js/15-netzplan.js"></script>
-<script src="js/16-schnellsuche.js"></script>
-<script src="js/17-einfuegen.js"></script>
-<script src="js/18-papierkorb.js"></script>
-<script src="js/19-export.js"></script>
-<script src="js/20-import.js"></script>
-<script src="js/21-schreibflaeche.js"></script>
-<script src="js/22-eingabe.js"></script>
-<script src="js/23-startseite.js"></script>
-<script src="js/24-schreibansicht.js"></script>
-<script src="js/25-start.js"></script>
+<script src="js/konfig.js"></script>
+<script src="js/grundlagen.js"></script>
+<script src="js/einstellungen-speichern.js"></script>
+<script src="js/zeichnen.js"></script>
+<script src="js/seiten.js"></script>
+<script src="js/text.js"></script>
+<script src="js/radierer-loeschen.js"></script>
+<script src="js/sticker-diagramme.js"></script>
+<script src="js/farben.js"></script>
+<script src="js/autokorrektur.js"></script>
+<script src="js/tastenkuerzel.js"></script>
+<script src="js/einstellungsseite.js"></script>
+<script src="js/uebersicht.js"></script>
+<script src="js/noten.js"></script>
+<script src="js/uebersicht-widgets.js"></script>
+<script src="js/netzplan.js"></script>
+<script src="js/schnellsuche.js"></script>
+<script src="js/einfuegen.js"></script>
+<script src="js/papierkorb.js"></script>
+<script src="js/export.js"></script>
+<script src="js/import.js"></script>
+<script src="js/schreibflaeche.js"></script>
+<script src="js/formen.js"></script>
+<script src="js/auswahl.js"></script>
+<script src="js/eingabe.js"></script>
+<script src="js/startseite.js"></script>
+<script src="js/schreibansicht.js"></script>
+<script src="js/qrcode.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/start.js"></script>
 </body>
 </html>

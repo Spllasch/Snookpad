@@ -1,0 +1,25 @@
+# Snookpad-Server als Stack (Dockhand oder "docker compose up -d")
+# Beim Start wird die aktuelle server.js aus dem GitHub-Repository geladen.
+# Update: neue server.js auf GitHub hochladen, dann den Stack neu starten.
+services:
+  snookpad-server:
+    image: node:22-alpine
+    container_name: snookpad-server
+    restart: unless-stopped
+    environment:
+      ALLOWED_ORIGINS: "https://spllasch.github.io"
+      SERVER_SOURCE: "https://raw.githubusercontent.com/Spllasch/Snookpad/main/server/server.js"
+      DATA_DIR: /data
+      TZ: Europe/Berlin
+      NODE_NO_WARNINGS: "1"
+    ports:
+      - "127.0.0.1:8090:8090"   # nur auf der VM selbst erreichbar; nach außen geht es über Tailscale Funnel
+    volumes:
+      - snookpad_data:/data      # Datenbank und tägliche Sicherungen
+    command: >
+      sh -c 'wget -q -O /data/server.neu.js "$$SERVER_SOURCE" && mv /data/server.neu.js /data/server.js
+      || echo "GitHub nicht erreichbar, starte die zuletzt geladene Version";
+      exec node /data/server.js'
+
+volumes:
+  snookpad_data:

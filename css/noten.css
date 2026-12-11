@@ -1,0 +1,57 @@
+/* Notenbereich */
+#gradesPage { flex:1; min-height:0; display:flex; gap:18px; padding:24px 28px 32px; overflow:auto; }
+#gradesPage[hidden] { display:none; }
+.gside { flex:none; width:280px; align-self:flex-start; display:flex; flex-direction:column; gap:6px; padding:16px; background:var(--paper); border:1px solid var(--edge); border-radius:16px; }
+.gside p { margin:4px 0; opacity:.65; line-height:1.5; }
+.gshead { display:flex; align-items:center; margin-bottom:4px; }
+.gshead h3 { flex:1; margin:0; font-size:15px; }
+.gsubject { justify-content:space-between; gap:10px; min-height:52px; padding:6px 10px; text-align:left; border:1px solid transparent; border-left:4px solid var(--sc); border-radius:8px 10px 10px 8px; background:none; box-shadow:none; }
+.gsubject:hover { background:var(--bar); }
+.gsubject.active { background:var(--soft); border-color:var(--accent); border-left-color:var(--sc); }
+.gsubject span { display:flex; flex-direction:column; gap:1px; min-width:0; }
+.gsubject small { opacity:.6; font-size:12px; }
+.gmain { flex:1; min-width:0; padding:20px 24px; background:var(--paper); border:1px solid var(--edge); border-radius:16px; align-self:flex-start; }
+.gmain > p { opacity:.65; }
+.gtop { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+.gtitle { flex:1; padding-left:12px; border-left:5px solid var(--sc); }
+.gtitle h2 { margin:0; font-size:22px; }
+.gtitle small { opacity:.6; }
+.gbadge.big { min-width:64px; padding:6px 12px; font-size:20px; border-radius:10px; }
+.gtable { display:grid; grid-template-columns:110px minmax(140px,1fr) 120px 190px 70px; gap:0 12px; align-items:center; }
+.gth { padding:0 0 8px; font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; opacity:.55; border-bottom:1px solid var(--edge); }
+.grow-item { display:contents; }
+.grow-item > * { display:flex; align-items:center; min-height:58px; border-bottom:1px solid var(--edge); }
+.grow-item > b:first-of-type { font-weight:550; }
+.grow-item:hover > * { background:var(--bar); }
+.grow-item > .gbadge { justify-content:center; min-height:0; height:30px; border-bottom:0; }
+.grow-item .spiegel { padding:4px 0; }
+/* Notenvorlage im Dialog */
+dialog.wide { width:min(600px, 94vw); max-width:none; }
+dialog .dsec { margin:8px 0 6px; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; opacity:.6; }
+.grow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
+.gpick { display:flex; gap:6px; }
+.gpick button { width:44px; height:44px; padding:0; font-size:18px; font-weight:700; border-radius:12px; background:var(--bar); }
+.gpick button.active { color:#fff; border-color:transparent; }
+.gpick .g1.active, .gpick .g2.active { background:#1f8a4c; }
+.gpick .g3.active, .gpick .g4.active { background:#d97706; }
+.gpick .g5.active, .gpick .g6.active { background:#c62f37; }
+.gtend button { min-width:46px; }
+.gtend button.active { background:var(--accent); color:#fff; }
+.sppreview { display:flex; justify-content:center; min-height:40px; margin:0 0 6px; }
+.sppreview small { opacity:.55; align-self:center; }
+.spiegel.big { gap:14px; }
+.spiegel.big div { width:40px; }
+.spiegel.big i { width:30px; }
+.spiegel.big span { font-size:13px; }
+.spiegel.big small { font-size:12px; }
+.spinfo { text-align:center; font-weight:600; margin:0 0 12px; }
+.spinfo:empty { display:none; }
+@media (max-width: 900px) {
+  #gradesPage { flex-direction:column; }
+  .gside { width:auto; align-self:stretch; }
+}
+dialog .seg { display:flex; margin:0 0 12px; }
+dialog .seg button { flex:1; min-height:40px; }
+dialog > label.switch { display:flex; align-items:center; gap:10px; margin:0 0 12px; }
+dialog > label.switch[hidden] { display:none; }
+#panel.bar > span[data-for] { display:inline-flex; align-items:center; gap:8px; flex-wrap:nowrap; }

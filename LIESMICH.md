@@ -21,13 +21,15 @@
 
 ## Aufbau
 - `index.html` – Grundgerüst, lädt CSS und JS in fester Reihenfolge
-- `css/` – Aussehen, nach Bereichen (Reihenfolge der Nummern ist wichtig)
-- `js/` – Programmlogik, nach Bereichen (01 = Grundlagen … 25 = Start der App)
+- `css/` – Aussehen, nach Bereichen; die Reihenfolge steht in `index.html`
+- `js/` – Programmlogik, nach Bereichen; die Reihenfolge steht in `index.html`
 - `bilder/` – Logo, Favicon und App-Symbole
 - `manifest.webmanifest` – Name, Symbol und Farben der installierten App
 - `sw.js` – sorgt dafür, dass die App offline läuft (wird automatisch erzeugt)
 
 ## Wichtig
 - Die Dateien in `js/` teilen sich alle Variablen. Die Reihenfolge in `index.html` nicht ändern.
-- `25-start.js` muss zuletzt geladen werden, dort startet die App.
+- `start.js` muss zuletzt geladen werden, dort startet die App.
+- `js/konfig.js` enthält die Adresse des Snookpad-Servers (leer = ohne Anmeldung, nur Browser).
+- `server/` enthält den Snookpad-Server und die Einrichtungsanleitung (`server/ANLEITUNG.md`).
 - `snookpad.html` ist dieselbe App als Einzeldatei (ohne Installation/Offline-Funktion).

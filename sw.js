@@ -1,6 +1,6 @@
 // Service Worker: Snookpad offline verfügbar machen
 // Diese Datei wird beim Bauen erzeugt (Version und Dateiliste trägt build.py ein).
-const VERSION = "0.29.2";
+const VERSION = "0.33.0";
 const APP = "snookpad-" + VERSION, EXTRA = "snookpad-extra";
 const FILES = [
   "./",
@@ -12,39 +12,45 @@ const FILES = [
   "bilder/icon-512.png",
   "bilder/icon-maskable-512.png",
   "bilder/logo.jpg",
-  "css/01-grundlayout.css",
-  "css/02-oberflaeche.css",
-  "css/03-uebersicht.css",
-  "css/04-noten.css",
-  "css/05-netzplan.css",
-  "css/06-schnellsuche.css",
-  "css/07-darstellung.css",
-  "css/08-handy.css",
-  "js/01-grundlagen.js",
-  "js/02-einstellungen-speichern.js",
-  "js/03-zeichnen.js",
-  "js/04-seiten.js",
-  "js/05-text.js",
-  "js/06-radierer-loeschen.js",
-  "js/07-sticker-diagramme.js",
-  "js/08-farben.js",
-  "js/09-autokorrektur.js",
-  "js/10-tastenkuerzel.js",
-  "js/11-einstellungsseite.js",
-  "js/12-uebersicht.js",
-  "js/13-noten.js",
-  "js/14-uebersicht-widgets.js",
-  "js/15-netzplan.js",
-  "js/16-schnellsuche.js",
-  "js/17-einfuegen.js",
-  "js/18-papierkorb.js",
-  "js/19-export.js",
-  "js/20-import.js",
-  "js/21-schreibflaeche.js",
-  "js/22-eingabe.js",
-  "js/23-startseite.js",
-  "js/24-schreibansicht.js",
-  "js/25-start.js"
+  "css/darstellung.css",
+  "css/grundlayout.css",
+  "css/handy.css",
+  "css/konto.css",
+  "css/netzplan.css",
+  "css/noten.css",
+  "css/oberflaeche.css",
+  "css/schnellsuche.css",
+  "css/uebersicht.css",
+  "js/auswahl.js",
+  "js/autokorrektur.js",
+  "js/cloud.js",
+  "js/einfuegen.js",
+  "js/eingabe.js",
+  "js/einstellungen-speichern.js",
+  "js/einstellungsseite.js",
+  "js/export.js",
+  "js/farben.js",
+  "js/formen.js",
+  "js/grundlagen.js",
+  "js/import.js",
+  "js/konfig.js",
+  "js/netzplan.js",
+  "js/noten.js",
+  "js/papierkorb.js",
+  "js/qrcode.js",
+  "js/radierer-loeschen.js",
+  "js/schnellsuche.js",
+  "js/schreibansicht.js",
+  "js/schreibflaeche.js",
+  "js/seiten.js",
+  "js/start.js",
+  "js/startseite.js",
+  "js/sticker-diagramme.js",
+  "js/tastenkuerzel.js",
+  "js/text.js",
+  "js/uebersicht-widgets.js",
+  "js/uebersicht.js",
+  "js/zeichnen.js"
 ];
 
 // Installieren: alle Dateien der App vorab speichern
@@ -63,6 +69,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
+  if (req.headers.has("Authorization") || new URL(req.url).pathname.startsWith("/api/")) return;   // Daten vom Snookpad-Server nie zwischenspeichern
   const url = new URL(req.url), own = url.origin === location.origin;
   if (own) {
     e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit

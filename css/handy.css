@@ -1,0 +1,55 @@
+/* Handy-Ansicht: gilt nur unter 700 px Breite, PC und Tablet bleiben unverändert */
+@media (max-width: 700px) {
+  /* Kopfzeilen: eine Zeile, nur Symbole */
+  header.top { gap:6px; padding:6px 8px; }
+  #write header.top { flex-wrap:nowrap; }
+  #write header.top .grp { gap:0; }
+  #crumbs, #state, #backLabel { display:none; }
+  #blatt { font-size:0; gap:0; padding-left:8px; padding-right:8px; }
+  #home header.top h1 { display:none; }
+  #searchBtn kbd { display:none; }
+
+  /* Werkzeugleiste: nur Symbole, bei Bedarf waagerecht wischen */
+  #toolbar { padding:6px 8px; }
+  #toolbar .tools { max-width:100%; overflow-x:auto; scrollbar-width:none; }
+  #toolbar button[data-tool] { min-width:44px; height:44px; padding:4px; }
+  #toolbar button[data-tool] small { display:none; }
+  #toolbar button[data-tool]::after { top:5px; right:5px; }
+  #toolbar .sep { margin:0 3px; }
+
+  /* Optionsleiste und Textleiste: eine Zeile zum Wischen */
+  #panel.bar, #textbar { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; padding:6px 8px; scrollbar-width:none; }
+  #panel.bar > *, #textbar > * { flex:none; }
+  #panel.bar > span[data-for="net"] { flex-wrap:nowrap; }
+
+  /* Schreibfläche: Blatt in voller Breite, Seitenleiste liegt darüber */
+  main { position:relative; gap:0; padding:6px; }
+  #side { position:absolute; z-index:6; top:6px; bottom:6px; left:6px; width:min(300px, calc(100% - 48px)); box-shadow:0 18px 48px rgba(20,15,60,.28); }
+  #zoombar { right:12px; bottom:12px; }
+  #zoombar #zoomVal { min-width:52px; }
+
+  /* Übersicht, Fächer, Noten */
+  #cards { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; padding:12px; }
+  #cards button { height:128px; padding:14px; }
+  #cards b { font-size:17px; }
+  #cards .cell .more { top:16px; }
+  #dash { gap:12px; padding:12px; }
+  #dash .w { padding:14px; }
+  #dash .calendar .whead { flex-wrap:wrap; }
+  .cgrid { grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; }
+  .cday { padding:5px 2px; }
+  .cday .dots i { height:4px; padding:0; font-size:0; border-radius:2px; }   /* Termine als farbige Striche */
+  .calpick select:first-child { min-width:0; }
+  #gradesPage { gap:12px; padding:12px; }
+  .gmain { padding:14px; }
+
+  /* Einstellungen: Bereiche oben als Reiter, Inhalt darunter */
+  .sbody { flex-direction:column; gap:8px; padding:8px; }
+  .snav { width:auto; flex-direction:row; overflow-x:auto; align-self:stretch; padding:6px; scrollbar-width:none; }
+  .snav button { flex:none; }
+  .spane { padding:4px 14px 20px; }
+
+  /* Dialoge und Menüs passen auf den Bildschirm */
+  dialog { min-width:0; width:calc(100vw - 24px); padding:18px 16px 14px; }
+  .context { max-width:calc(100vw - 16px); }
+}
