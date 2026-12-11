@@ -79,9 +79,10 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.36.2";
+const APP_VERSION = "0.36.3";
 const CHANGELOG = [
-  { v: "0.36.2", date: "11.12.2026", besser: ["Anmeldeseite: Katze springt etwas höher, Hindernisse mit dunklem Rand besser zu sehen", "Selbst spielen ist fairer: genug Abstand zwischen Hindernissen, Sprung kurz vor der Landung wird vorgemerkt, nach einem Treffer startet die Runde nach 3 Sekunden neu"], entfernt: ["Fische zum Einsammeln auf der Anmeldeseite"] },
+  { v: "0.36.3", date: "11.12.2026", besser: ["Anmeldeseite: Wer nicht mehr klickt, dem nimmt die Katze das Laufen wieder ab"] },
+  { v: "0.36.2", date: "11.12.2026", besser: ["Anmeldeseite: Katze springt etwas höher, Hindernisse mit dunklem Rand besser zu sehen", "Selbst spielen ist fairer: genug Abstand zwischen Hindernissen, Sprung kurz vor der Landung wird vorgemerkt, nach einem Treffer läuft die Katze nach 3 Sekunden wieder von selbst; ohne Klick übernimmt nach 2,5 Sekunden die Automatik"], entfernt: ["Fische zum Einsammeln auf der Anmeldeseite"] },
   { v: "0.36.1", date: "11.12.2026", neu: ["Server aktualisiert sich selbst: neue server.js auf GitHub wird innerhalb von 15 Minuten übernommen (Admin › Server zeigt den Stand)"] },
   { v: "0.36.0", date: "11.12.2026", neu: ["Neue Anmeldung: die Snookpad-Katze läuft durch die Jahreszeiten, Wechsel alle 10 Sekunden", "2FA wird schon bei der Registrierung eingerichtet (Pflicht)", "Grüner/roter Punkt zeigt, ob Server und Datenbank erreichbar sind (Antwortzeit beim Drüberfahren)", "Konto: Liste der angemeldeten Geräte, jedes einzeln abmelden", "Admin: Seite „Server“ mit Zustand, Backups und Anmeldeprotokoll", "Tabellen-Papier mit echten Zellen: Text-Werkzeug oder Klick ohne Werkzeug, Enter/Tab springen weiter", "Ruhemodus mit schlafender Katze nach einstellbarer Zeit (Einstellungen › Darstellung)", "iPhone/iPad: dezenter Hinweis zum Installieren auf dem Home-Bildschirm"] },
   { v: "0.35.1", date: "11.12.2026", besser: ["Ohne Anmeldung erscheint sofort die Anmeldung statt kurz die App", "Schnellerer erster Aufruf: nur noch eine Skript- und eine Stildatei"] },

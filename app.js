@@ -84,9 +84,10 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.36.2";
+const APP_VERSION = "0.36.3";
 const CHANGELOG = [
-  { v: "0.36.2", date: "11.12.2026", besser: ["Anmeldeseite: Katze springt etwas höher, Hindernisse mit dunklem Rand besser zu sehen", "Selbst spielen ist fairer: genug Abstand zwischen Hindernissen, Sprung kurz vor der Landung wird vorgemerkt, nach einem Treffer startet die Runde nach 3 Sekunden neu"], entfernt: ["Fische zum Einsammeln auf der Anmeldeseite"] },
+  { v: "0.36.3", date: "11.12.2026", besser: ["Anmeldeseite: Wer nicht mehr klickt, dem nimmt die Katze das Laufen wieder ab"] },
+  { v: "0.36.2", date: "11.12.2026", besser: ["Anmeldeseite: Katze springt etwas höher, Hindernisse mit dunklem Rand besser zu sehen", "Selbst spielen ist fairer: genug Abstand zwischen Hindernissen, Sprung kurz vor der Landung wird vorgemerkt, nach einem Treffer läuft die Katze nach 3 Sekunden wieder von selbst; ohne Klick übernimmt nach 2,5 Sekunden die Automatik"], entfernt: ["Fische zum Einsammeln auf der Anmeldeseite"] },
   { v: "0.36.1", date: "11.12.2026", neu: ["Server aktualisiert sich selbst: neue server.js auf GitHub wird innerhalb von 15 Minuten übernommen (Admin › Server zeigt den Stand)"] },
   { v: "0.36.0", date: "11.12.2026", neu: ["Neue Anmeldung: die Snookpad-Katze läuft durch die Jahreszeiten, Wechsel alle 10 Sekunden", "2FA wird schon bei der Registrierung eingerichtet (Pflicht)", "Grüner/roter Punkt zeigt, ob Server und Datenbank erreichbar sind (Antwortzeit beim Drüberfahren)", "Konto: Liste der angemeldeten Geräte, jedes einzeln abmelden", "Admin: Seite „Server“ mit Zustand, Backups und Anmeldeprotokoll", "Tabellen-Papier mit echten Zellen: Text-Werkzeug oder Klick ohne Werkzeug, Enter/Tab springen weiter", "Ruhemodus mit schlafender Katze nach einstellbarer Zeit (Einstellungen › Darstellung)", "iPhone/iPad: dezenter Hinweis zum Installieren auf dem Home-Bildschirm"] },
   { v: "0.35.1", date: "11.12.2026", besser: ["Ohne Anmeldung erscheint sofort die Anmeldung statt kurz die App", "Schnellerer erster Aufruf: nur noch eine Skript- und eine Stildatei"] },
@@ -5286,7 +5287,8 @@ const catBox = () => ({ x: cat.x - 9, y: ground - 15 + cat.y, w: 22, h: 14 });
 const hits = (o) => { const c = catBox(); return c.x < o.x + o.w - 2 && c.x + c.w > o.x + 2 && c.y + c.h > ground - o.h + 1; };
 function step(dt) {
   t += dt; clock += dt * 16.67;
-  if (mode === "play" && !over && (idle += dt) > 360) { mode = "auto"; reset(); root.querySelector(".a-hud").hidden = true; }   // 6 s nichts gedrückt: Automatik
+  // Wird nicht mehr gedrückt, übernimmt nach 2,5 Sekunden die Automatik, ohne die Runde neu zu starten
+  if (mode === "play" && !over && (idle += dt) > 150) { mode = "auto"; root.querySelector(".a-hud").hidden = true; }
   if (over) return;
   speed = Math.min(2.6, speed + .00045 * dt); dist += speed * dt; score += .1 * dt * speed / 1.5;
   cat.vy += .22 * dt; cat.y = Math.min(0, cat.y + cat.vy * dt);
@@ -5308,7 +5310,7 @@ function step(dt) {
     if (mode === "auto") { bumps++; obs = obs.filter((o) => !hits(o)); }
     else {
       over = true; hi = Math.max(hi, Math.floor(score)); root.querySelector(".a-over").classList.add("on");
-      clearTimeout(restart); restart = setTimeout(() => { if (over) { reset(); idle = 0; } }, 3000);   // nach 3 Sekunden geht es von selbst weiter
+      clearTimeout(restart); restart = setTimeout(() => { if (over) { mode = "auto"; reset(); root.querySelector(".a-hud").hidden = true; } }, 3000);   // nicht selbst neu gestartet: Automatik läuft weiter   // nach 3 Sekunden geht es von selbst weiter
     }
   }
 }
@@ -5373,7 +5375,7 @@ function play(e) {
   if (e.type === "keydown" && ((e.code !== "Space" && e.code !== "ArrowUp") || e.target.closest?.("input, button, textarea"))) return;
   if (e.type === "pointerdown" && (e.target !== cv)) return;
   e.preventDefault();
-  if (over) { reset(); return; }
+  if (over) { reset(); idle = 0; return; }   // selbst neu gestartet: weiter selbst spielen
   if (mode === "auto") { mode = "play"; reset(); root.querySelector(".a-hud").hidden = false; }
   idle = 0;
   jump();
