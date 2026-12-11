@@ -18,8 +18,11 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS || "https://spllasch.github.io").sp
 const SESSION_DAYS = Number(process.env.SESSION_DAYS || 365);   // wird bei jeder Nutzung verlängert
 const KEEP_BACKUPS = Number(process.env.KEEP_BACKUPS || 14);
 const MAX_BODY = 60 * 1024 * 1024;   // 60 MB je Anfrage (Bilder liegen in den Notizbüchern)
+const MAX_PUBLIC_BODY = 10 * 1024;   // Anmeldung, Code, Registrierung: ohne Konto erreichbar, braucht nur wenige Bytes
+const MAX_INFLIGHT = Number(process.env.MAX_INFLIGHT_MB || 300) * 1024 * 1024;   // alle gleichzeitig laufenden Uploads zusammen
+let inflight = 0;   // Bytes, die gerade im Arbeitsspeicher auf Verarbeitung warten
 const ISSUER = "Snookpad";
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const STARTED = Date.now();
 const LOG_DAYS = 90;   // Anmeldeprotokoll so lange aufheben
 // Automatische Updates: neue server.js von GitHub holen und neu starten (Docker startet den Container wieder)
@@ -184,21 +187,33 @@ function send(res, status, body, req) {
   res.writeHead(status, headers);
   res.end(body === undefined ? "" : JSON.stringify(body));
 }
-function readBody(req) {
+// Liest den JSON-Inhalt. Zu groß für diese Anfrage: Abbruch (413).
+// Alle Uploads zusammen über MAX_INFLIGHT: Inhalt wird verworfen und mit 503 geantwortet; die App sendet später erneut.
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
-    const chunks = [];
-    let size = 0;
+    const tooBig = () => Object.assign(new Error("Zu groß"), { status: 413 });
+    if (Number(req.headers["content-length"]) > limit) { reject(tooBig()); req.resume(); return; }
+    let chunks = [], size = 0, held = 0, busy = false, done = false;
+    const release = () => { inflight -= held; held = 0; chunks = []; };
+    const finish = (fn, v) => { if (done) return; done = true; release(); fn(v); };
     req.on("data", (c) => {
+      if (done) return;
       size += c.length;
-      if (size > MAX_BODY) { reject(Object.assign(new Error("Zu groß"), { status: 413 })); req.destroy(); return; }
-      chunks.push(c);
+      if (size > limit) { finish(reject, tooBig()); req.destroy(); return; }
+      if (busy) return;   // verwerfen, nur noch bis zum Ende mitlesen
+      if (inflight + c.length > MAX_INFLIGHT) { busy = true; release(); return; }
+      inflight += c.length; held += c.length; chunks.push(c);
     });
     req.on("end", () => {
-      if (!size) return resolve({});
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
-      catch { reject(Object.assign(new Error("Ungültige Daten"), { status: 400 })); }
+      if (busy) return finish(reject, Object.assign(new Error("Server gerade ausgelastet, wird gleich erneut gesendet."), { status: 503 }));
+      if (!size) return finish(resolve, {});
+      let data;
+      try { data = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+      catch { return finish(reject, Object.assign(new Error("Ungültige Daten"), { status: 400 })); }
+      finish(resolve, data);
     });
-    req.on("error", reject);
+    req.on("error", (e) => finish(reject, e));
+    req.on("close", () => { if (!done) finish(reject, Object.assign(new Error("Abgebrochen"), { status: 400 })); });
   });
 }
 const otpauth = (email, secret) => `otpauth://totp/${encodeURIComponent(ISSUER + ":" + email)}?secret=${secret}&issuer=${encodeURIComponent(ISSUER)}&algorithm=SHA1&digits=6&period=30`;
@@ -389,7 +404,7 @@ const server = http.createServer(async (req, res) => {
       session = sessionOf(req);
       if (!session) return send(res, 401, { error: "Nicht angemeldet." }, req);
     }
-    const body = ["POST", "PUT"].includes(req.method) ? await readBody(req) : {};
+    const body = ["POST", "PUT"].includes(req.method) ? await readBody(req, PUBLIC.has(key) ? MAX_PUBLIC_BODY : MAX_BODY) : {};
     const [status, result] = await route(req, body, session, url, id);
     send(res, status, result, req);
   } catch (e) {
