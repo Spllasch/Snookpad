@@ -84,8 +84,10 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.35.1";
+const APP_VERSION = "0.36.1";
 const CHANGELOG = [
+  { v: "0.36.1", date: "11.12.2026", neu: ["Server aktualisiert sich selbst: neue server.js auf GitHub wird innerhalb von 15 Minuten übernommen (Admin › Server zeigt den Stand)"] },
+  { v: "0.36.0", date: "11.12.2026", neu: ["Neue Anmeldung: die Snookpad-Katze läuft durch die Jahreszeiten, Wechsel alle 10 Sekunden", "2FA wird schon bei der Registrierung eingerichtet (Pflicht)", "Grüner/roter Punkt zeigt, ob Server und Datenbank erreichbar sind (Antwortzeit beim Drüberfahren)", "Konto: Liste der angemeldeten Geräte, jedes einzeln abmelden", "Admin: Seite „Server“ mit Zustand, Backups und Anmeldeprotokoll", "Tabellen-Papier mit echten Zellen: Text-Werkzeug oder Klick ohne Werkzeug, Enter/Tab springen weiter", "Ruhemodus mit schlafender Katze nach einstellbarer Zeit (Einstellungen › Darstellung)", "iPhone/iPad: dezenter Hinweis zum Installieren auf dem Home-Bildschirm"] },
   { v: "0.35.1", date: "11.12.2026", besser: ["Ohne Anmeldung erscheint sofort die Anmeldung statt kurz die App", "Schnellerer erster Aufruf: nur noch eine Skript- und eine Stildatei"] },
   { v: "0.35.0", date: "11.12.2026", neu: ["Benutzerverwaltung als Tabelle: Status, Rolle, 2FA, Registrierung, letzte Aktivität, Speicher", "Filter (wartend, ohne 2FA, gesperrt, Admins) und Sortierung per Klick auf die Spalte"] },
   { v: "0.34.0", date: "11.12.2026", neu: ["Sicherung exportieren lädt bei Anmeldung alle Daten direkt aus der Datenbank"] },
@@ -181,7 +183,7 @@ const DEFAULT_LAYOUT = [
 ];
 // Fehlende Widgets (aus neueren Versionen) hinten anfügen
 const normalLayout = (list) => [...(list || []).filter((w) => WIDGETS[w.id]), ...DEFAULT_LAYOUT.filter((d) => !(list || []).some((w) => w.id === d.id))].map((w) => ({ ...w }));
-const DEFAULTS = { theme: "light", accent: "", tint: "lavender", radius: "m", uiFont: "system", density: "normal", paperTone: "auto", side: 262, finger: "auto", penSeen: false, shapeSnap: false, smooth: 0, paper: "blank", rim: false, showDate: true, dateFormat: "short",
+const DEFAULTS = { theme: "light", accent: "", tint: "lavender", radius: "m", uiFont: "system", density: "normal", paperTone: "auto", side: 262, finger: "auto", idle: 5, penSeen: false, shapeSnap: false, smooth: 0, paper: "blank", rim: false, showDate: true, dateFormat: "short",
   online: true, netInfo: true, lang: "de", keys: { ...DEFAULT_KEYS }, layout: normalLayout(), font: "Calibri", size: 18, backupDays: 0, lastBackup: 0, seen: "" };
 let settings = { ...DEFAULTS };
 let agenda = { events: [], grades: [], subjects: [] };   // Termine und Noten der Übersicht
@@ -354,6 +356,7 @@ function paint(item, from = 1) {
   if (item.type === "shape") return paintShape(item);
   if (item.type === "diagram" || item.type === "image") return paintDiagram(item);
   if (item.type === "pic") return paintPic(item);
+  if (item.type === "cell") return paintCell(item);
   if (item.type === "text") {
     const base = item.color || css("--sheetInk");
     ctx.save();
@@ -629,7 +632,7 @@ function bounds(item) {
   }
   if (item.type === "note") return [item.y, item.y + item.h];
   if (item.type === "sticker") return [item.y - 35, item.y + 52 + infoLines(item).length * 13];
-  if (item.type === "diagram" || item.type === "image" || item.type === "pic" || item.type === "shape") return [item.y, item.y + item.h];
+  if (item.type === "diagram" || item.type === "image" || item.type === "pic" || item.type === "shape" || item.type === "cell") return [item.y, item.y + item.h];
   const ys = item.points ? item.points.map((p) => p.y) : item.pts ? item.pts.map((p) => p.y) : [item.y, item.y + layout(item).h];
   const result = ys.reduce((r, y) => [Math.min(r[0], y), Math.max(r[1], y)], [Infinity, -Infinity]);
   if (item !== stroke && item !== curveDraft) cache.set(item, result);
@@ -760,6 +763,7 @@ function render() {
   if (tool === "shape" && shapeSel && page.items.includes(shapeSel)) drawShapeHandles(shapeSel);
   if (tool === "lasso") drawLasso();
   if (editor) placeEditor();   // Textfeld folgt Zoom und Scrollen
+  if (cellEdit) placeCell();
 }
 sheet.onscroll = () => { render(); markPage(); };
 
@@ -1193,7 +1197,7 @@ function hit(item, pt, r = 0) {
   if (item.rot && item.type === "text") pt = unrotate(item, pt);
   if (item.type === "sticker") return Math.abs(pt.x - item.x) < 40 + r && Math.abs(pt.y - item.y) < 40 + r;
   if (item.type === "shape") return hitShape(item, pt, r);
-  if (item.type === "pic") return pt.x >= item.x - r && pt.x <= item.x + item.w + r && pt.y >= item.y - r && pt.y <= item.y + item.h + r;
+  if (item.type === "pic" || item.type === "cell") return pt.x >= item.x - r && pt.x <= item.x + item.w + r && pt.y >= item.y - r && pt.y <= item.y + item.h + r;
   if (item.type === "diagram" || item.type === "image") return false;   // Radierer lässt Diagramme stehen
   if (item.type === "text") return pt.x >= item.x - r && pt.x <= item.x + boxWidth(item) + r && pt.y >= item.y - r && pt.y <= item.y + layout(item).h + r;
   const pts = poly(item);
@@ -1209,7 +1213,7 @@ function cut(item, pt) {
   const r = eraserR();
   if (!hit(item, pt, r)) return [item];
   if (item.rot && item.type === "text") pt = unrotate(item, pt);
-  if ($("#rubber").value === "all" || item.type === "sticker" || item.type === "cable" || item.type === "pic" || item.type === "shape" || item.straight || item.pts) return [];
+  if ($("#rubber").value === "all" || item.type === "sticker" || item.type === "cable" || item.type === "pic" || item.type === "cell" || item.type === "shape" || item.straight || item.pts) return [];
   if (item.type === "text") {
     const chars = new Set([-r, -r / 2, 0, r / 2, r].map((d) => charIndexAt(item, { x: pt.x + d, y: pt.y })));
     const text = [...item.text].map((c, i) => chars.has(i) && c !== " " && c !== "\n" ? " " : c).join("");
@@ -1866,12 +1870,13 @@ function renderSettings(tab) {
   const back = el("button", "← Zurück", closeSettings), title = el("h1", "Einstellungen");
   head.append(back, title);
   nav_.className = "snav";
-  (cloudOn() ? ["Konto", ...(cloud.admin ? ["Benutzer"] : []), ...TABS] : TABS).forEach((name) => { const b = el("button", name, () => renderSettings(name)); b.className = name === tab ? "active" : ""; nav_.append(b); });
+  (cloudOn() ? ["Konto", ...(cloud.admin ? ["Benutzer", "Server"] : []), ...TABS] : TABS).forEach((name) => { const b = el("button", name, () => renderSettings(name)); b.className = name === tab ? "active" : ""; nav_.append(b); });
   pane.className = "spane";
   pane.append(el("h2", tab));
   const add = (...rows) => pane.append(...rows);
   if (tab === "Konto") accountPane(add);
   if (tab === "Benutzer") usersPane(pane);
+  if (tab === "Server") serverPane(pane);
   if (tab === "Darstellung") {
     const presets = el("div", "");
     presets.className = "presets";
@@ -1926,7 +1931,8 @@ function renderSettings(tab) {
     add(setRow("Ecken", "Rundung von Knöpfen, Karten und Fenstern", seg("radius", [["Kantig", "s"], ["Normal", "m"], ["Rund", "l"]])),
       setRow("Schrift der Oberfläche", "Gilt für Menüs und Knöpfe, nicht für deine Notizen", choice("uiFont", Object.entries(UI_FONTS).map(([id, [label]]) => [label, id]))),
       setRow("Dichte", "Größe von Text und Knöpfen", seg("density", [["Kompakt", "compact"], ["Normal", "normal"], ["Groß", "large"]])),
-      setRow("Seitenleiste", "Breite der Seitenübersicht", seg("side", [["Schmal", 220], ["Normal", 262], ["Breit", 330]])));
+      setRow("Seitenleiste", "Breite der Seitenübersicht", seg("side", [["Schmal", 220], ["Normal", 262], ["Breit", 330]])),
+      setRow("Ruhemodus", "Bildschirmschoner mit schlafender Katze, wenn so lange nichts gedrückt wurde. Gilt nur für dieses Gerät.", (() => { const w = el("span", ""); w.className = "ctlrow"; w.append(seg("idle", [["Aus", 0], ["2 Min.", 2], ["5 Min.", 5], ["10 Min.", 10], ["30 Min.", 30]]), el("button", "Ansehen", () => Rest.start())); return w; })()));
     // Darstellung als Datei weitergeben, z. B. an Mitschüler
     const keys = ["theme", "tint", "accent", "radius", "uiFont", "density", "paperTone", "side"];
     const share = el("button", "Als Datei speichern", () => {
@@ -3164,7 +3170,7 @@ function paletteResults(q) {
         if (hit_(p.name)) out.push({ group: "Notizbücher", label: p.name, sub: `${b.name} › ${sec.name}`, color: sec.color || b.color, run: () => openAt(b, i, j) });
         if (!query || query.length < 2) return;
         p.items.forEach((it) => {
-          if (it.type !== "text" || !norm(it.text).includes(query)) return;
+          if ((it.type !== "text" && it.type !== "cell") || !norm(it.text).includes(query)) return;
           const at = norm(it.text).indexOf(query), snippet = it.text.slice(Math.max(0, at - 24), at + query.length + 36).replace(/\n/g, " ");
           const n = Math.floor(bounds(it)[0] / STEP);
           out.push({ group: "Text auf Seiten", label: "… " + snippet + " …", sub: `${p.name}, Seite ${n + 1} · ${b.name}`, color: sec.color || b.color, run: () => { openAt(b, i, j); goTo(i, j, n); } });
@@ -4139,6 +4145,102 @@ function recognize(s) {
   return { ...box, kind: "poly", corners: s2.map((q) => [(q.x - bx) / bw, (q.y - by) / bh]) };
 }
 
+// ---------- Tabellen-Papier: echte Zellen zum Eintippen ----------
+// Raster wie die Papiervorlage: 4 Spalten à 180, 20 Zeilen à 48 (erste Zeile = Kopfzeile, fett)
+// Eine Zelle ist ein Eintrag { type: "cell", x, y, w, h, text } mit festem Platz im Raster.
+const CELL = { x0: 40, y0: 80, w: 180, h: 48, cols: 4, rows: 20 };
+let cellEdit = null;
+
+// Zelle unter einem Punkt auf einem Tabellenblatt (oder null)
+function cellAt(pt) {
+  const n = Math.floor(pt.y / STEP);
+  if (n < 0 || specOf(page, n).template !== "table") return null;
+  const c = Math.floor((pt.x - CELL.x0) / CELL.w), r = Math.floor((pt.y - n * STEP - CELL.y0) / CELL.h);
+  if (c < 0 || c >= CELL.cols || r < 0 || r >= CELL.rows) return null;
+  return { n, r, c, x: CELL.x0 + c * CELL.w, y: n * STEP + CELL.y0 + r * CELL.h, w: CELL.w, h: CELL.h };
+}
+const cellItem = (cell) => page.items.find((i) => i.type === "cell" && i.x === cell.x && i.y === cell.y);
+const isHeader = (item) => Math.round((item.y % STEP - CELL.y0) / CELL.h) === 0;
+
+// Text in die Zelle umbrechen (höchstens 2 Zeilen, sonst mit … kürzen)
+function cellLines(item) {
+  ctx.font = `${isHeader(item) ? "600 " : ""}16px "Segoe UI", sans-serif`;
+  const max = item.w - 14, words = item.text.split(/\s+/), lines = [""];
+  for (const word of words) {
+    const tryLine = lines.at(-1) ? lines.at(-1) + " " + word : word;
+    if (ctx.measureText(tryLine).width <= max || !lines.at(-1)) lines[lines.length - 1] = tryLine;
+    else lines.push(word);
+  }
+  if (lines.length > 2) { lines.length = 2; lines[1] += "…"; }
+  return lines.map((l) => { while (ctx.measureText(l).width > max && l.length > 1) l = l.slice(0, -2) + "…"; return l; });
+}
+function paintCell(item) {
+  if (cellEdit?.item === item) return;   // wird gerade bearbeitet
+  ctx.save();
+  if (isHeader(item)) { ctx.fillStyle = css("--line"); ctx.globalAlpha = 0.35; ctx.fillRect(item.x + 1, item.y + 1, item.w - 2, item.h - 2); ctx.globalAlpha = 1; }
+  const lines = cellLines(item), lh = 19, top = item.y + item.h / 2 - (lines.length * lh) / 2 + lh * 0.72;
+  ctx.fillStyle = item.color || css("--sheetInk");
+  lines.forEach((l, i) => ctx.fillText(l, item.x + 7, top + i * lh));
+  ctx.restore();
+}
+
+// Bearbeiten: Eingabefeld genau über der Zelle. Enter/Tab springen weiter wie in einer Tabelle.
+function openCell(cell) {
+  closeCell();
+  const item = cellItem(cell);
+  const field = el("input", "");
+  field.className = "cellEdit" + (cell.r === 0 ? " head" : "");
+  field.value = item ? item.text : "";
+  field.spellcheck = !!$("#lang").value;
+  cellEdit = { cell, item, field };
+  sheet.append(field);
+  placeCell();
+  field.focus();
+  field.select();
+  render();
+  field.onkeydown = (e) => {
+    const go = (dr, dc) => {
+      e.preventDefault();
+      let r = cell.r + dr, c = cell.c + dc;
+      if (c >= CELL.cols) { c = 0; r++; } else if (c < 0) { c = CELL.cols - 1; r--; }
+      if (r >= 0 && r < CELL.rows) openCell({ ...cell, r, c, x: CELL.x0 + c * CELL.w, y: cell.n * STEP + CELL.y0 + r * CELL.h });
+      else closeCell();
+    };
+    if (e.key === "Enter") go(e.shiftKey ? -1 : 1, 0);
+    else if (e.key === "Tab") go(0, e.shiftKey ? -1 : 1);
+    else if (e.key === "ArrowDown") go(1, 0);
+    else if (e.key === "ArrowUp") go(-1, 0);
+    else if (e.key === "Escape") { e.preventDefault(); cellEdit.field.value = cellEdit.item ? cellEdit.item.text : ""; closeCell(); }
+    e.stopPropagation();   // Tastenkürzel der App nicht auslösen
+  };
+  field.onblur = () => setTimeout(() => { if (cellEdit?.field === field) closeCell(); });
+}
+function placeCell() {
+  if (!cellEdit) return;
+  const { cell, field } = cellEdit;
+  Object.assign(field.style, {
+    left: ox + sheet.scrollLeft + cell.x * k + "px", top: cell.y * k + "px",
+    width: cell.w * k + "px", height: cell.h * k + "px", fontSize: 16 * k + "px", padding: `0 ${7 * k}px`,
+  });
+}
+function saveCell() {
+  if (!cellEdit) return;
+  const { cell, item, field } = cellEdit, text = field.value.trim();
+  if ((item ? item.text : "") === text) return;
+  remember(page.items);
+  const rest = page.items.filter((i) => i !== item && !(i.type === "cell" && i.x === cell.x && i.y === cell.y));
+  const next = text ? { ...(item || {}), type: "cell", x: cell.x, y: cell.y, w: cell.w, h: cell.h, text, date: Date.now() } : null;
+  page.items = next ? [...rest, next] : rest;
+  cellEdit.item = next;   // zweimal speichern ändert nichts
+}
+function closeCell() {
+  if (!cellEdit) return;
+  saveCell();
+  cellEdit.field.remove();
+  cellEdit = null;
+  render();
+}
+
 // ---------- Auswahl (Lasso) ----------
 // Umkreisen oder antippen wählt Objekte aus. Danach: verschieben, an der Ecke vergrößern/verkleinern,
 // Farbe ändern, duplizieren, kopieren, einfügen, löschen.
@@ -4159,7 +4261,7 @@ function itemBox(i) {
   return [f.cx - hw, f.cy - hh, f.cx + hw, f.cy + hh];
 }
 // Objekte, die das Lasso erfassen kann (Papier, Post-its und Kabel nicht: Kabel folgen ihren Geräten)
-const selectable = (i) => !["paper", "note", "cable"].includes(i.type);
+const selectable = (i) => !["paper", "note", "cable", "cell"].includes(i.type);
 function selBox() {
   const boxes = selection.map(itemBox);
   return boxes.length ? [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))] : null;
@@ -4445,7 +4547,7 @@ canvas.onpointerdown = (e) => {
   if (tool === "none") {   // kein Werkzeug: Blatt mit gedrückter Maus verschieben
     active = e.pointerId;
     canvas.setPointerCapture(active);
-    pan = { x: e.clientX, y: e.clientY, left: sheet.scrollLeft, top: sheet.scrollTop };
+    pan = { x: e.clientX, y: e.clientY, left: sheet.scrollLeft, top: sheet.scrollTop, at };
     canvas.style.cursor = "grabbing";
     return;
   }
@@ -4478,6 +4580,7 @@ canvas.onpointerdown = (e) => {
     if (curveDraft) page.items = [...page.items, curveDraft];
     return render();
   }
+  if (tool === "text" && cellAt(at)) return openCell(cellAt(at));   // Tabellenblatt: in die Zelle schreiben
   area = areaAt(at);
   if (!area && tool !== "eraser") return;
   if (tool === "text") return openEditor(at);
@@ -4567,7 +4670,13 @@ canvas.onpointermove = (e) => {
 
 canvas.onpointerup = canvas.onpointercancel = (e) => {
   if (e.pointerId !== active) return;
-  if (pan) { pan = null; active = null; canvas.style.cursor = tool === "none" ? "grab" : ""; return; }
+  if (pan) {
+    // ohne Werkzeug: kurzer Klick in eine Tabellenzelle öffnet sie zum Schreiben
+    const tap = Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < 6, cell = tap && cellAt(pan.at);
+    pan = null; active = null; canvas.style.cursor = tool === "none" ? "grab" : "";
+    if (cell) openCell(cell);
+    return;
+  }
   if (netDrag) { const d = netDrag; netDrag = null; active = null; return netUp(d, e); }
   if (shapeDrag) return shapeUp();
   if (lassoPath || selDrag) return lassoUp();
@@ -5000,6 +5109,282 @@ const QR = (() => {
   return { build, canvas };
 })();
 
+// Anmeldeseite: Pixel-Katze (wie im Logo) läuft automatisch durch die Jahreszeiten.
+// Alle 10 Sekunden die nächste Jahreszeit; mit Leertaste oder Tippen kann man selbst springen.
+const LoginScene = (() => {
+/* ================= Jahreszeiten ================= */
+const SEASONS = [
+  { name: "Frühling", sky: ["#a7d6e8", "#f2e4ea"], far: "#b3d3bb", mid: "#8cc48a", grass: "#76b55e", grassD: "#5f9a4b", soil: "#8a6a4c", accent: "#c96f93", accentD: "#9e4f70" },
+  { name: "Sommer", sky: ["#72c1e6", "#d8eff0"], far: "#97c7a6", mid: "#64ab55", grass: "#58a343", grassD: "#468a35", soil: "#8a6a4c", accent: "#d99a2b", accentD: "#a8741c" },
+  { name: "Herbst", sky: ["#e9c49c", "#f5e3c9"], far: "#c9a985", mid: "#b98049", grass: "#c3934a", grassD: "#a37638", soil: "#77523a", accent: "#c4602f", accentD: "#933f1a" },
+  { name: "Winter", sky: ["#b6c6d6", "#e5ecf1"], far: "#c9d5df", mid: "#dde6ed", grass: "#f1f5f7", grassD: "#d4dee6", soil: "#aab8c4", accent: "#4f7fae", accentD: "#355e88" },
+];
+const SEASON_MS = 10000, BLEND_MS = 3000;   // alle 10 Sekunden die nächste Jahreszeit, 3 s Übergang
+let clock = 0;
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, f) => { const x = hex(a), y = hex(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * f)).join(",")})`; };
+function season() {
+  const p = (clock / SEASON_MS) % 4, i = Math.floor(p), rest = (p - i) * SEASON_MS, b = SEASON_MS - BLEND_MS;
+  const x = rest > b ? (rest - b) / BLEND_MS : 0;
+  return { i, n: (i + 1) % 4, f: x * x * (3 - 2 * x) };   // sanft ein- und auslaufend
+}
+const col = (s, key) => mix(SEASONS[s.i][key], SEASONS[s.n][key], s.f);
+
+/* ================= Zeichenfläche: niedrige Auflösung, groß skaliert = Pixel-Look ================= */
+let root = null, cv = null, out = null, running = false;
+const low = document.createElement("canvas"), g = low.getContext("2d");
+const fgC = document.createElement("canvas"), f = fgC.getContext("2d");
+let W, H, P, ground;
+function size() {
+  P = 3;
+  W = Math.ceil(innerWidth / P); H = Math.ceil(innerHeight / P);
+  low.width = fgC.width = W; low.height = fgC.height = H;
+  cv.width = W * P; cv.height = H * P; out.imageSmoothingEnabled = false;
+  ground = Math.round(H * .8); cat.x = Math.max(22, Math.round(W * .14));
+}
+
+/* ================= Welt ================= */
+let idle = 0, t = 0, dist = 0, speed = 1.5, mode = "auto", over = false, exit = 0, score = 0, hi = 0, fish = 0, spawnIn = 60, decoIn = 0;
+const cat = { x: 0, y: 0, vy: 0, land: 0 };
+let obs = [], items = [], deco = [], parts = [], trees = [];
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function hills(base, amp, len, off, color) {
+  g.fillStyle = color; g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W + 4; x += 2) g.lineTo(x, Math.round(base - amp * (Math.sin((x + off) / len) * .6 + Math.sin((x + off) / (len * .37)) * .4)));
+  g.lineTo(W, H); g.fill();
+}
+function tree(ctx, x, y, s, k) {   // Baum je nach Jahreszeit
+  ctx.fillStyle = "#6b4c36"; ctx.fillRect(x - 1, y - 14 * s, 3, 14 * s);
+  ctx.fillRect(x - 4, y - 10 * s, 4, 1); ctx.fillRect(x + 1, y - 12 * s, 4, 1);
+  if (k === 3) {   // Winter: kahl mit Schnee
+    ctx.fillStyle = "#6b4c36"; ctx.fillRect(x - 6, y - 15 * s, 1, 4); ctx.fillRect(x + 5, y - 17 * s, 1, 5); ctx.fillRect(x - 3, y - 19 * s, 1, 5);
+    ctx.fillStyle = "#f4f8fa"; ctx.fillRect(x - 6, y - 16 * s, 3, 1); ctx.fillRect(x + 4, y - 18 * s, 3, 1); ctx.fillRect(x - 4, y - 20 * s, 3, 1); ctx.fillRect(x - 1, y - 15 * s, 3, 1);
+    return;
+  }
+  const c = [["#f2b8cc", "#e58fae", "#fbe0ea"], ["#4f9a40", "#3f8233", "#6cb455"], ["#e08a3c", "#c4602f", "#f0b45a"]][k];
+  for (const [dx, dy, r, i] of [[0, -20, 7, 0], [-5, -16, 5, 1], [5, -16, 5, 1], [0, -15, 5, 0], [-2, -23, 4, 2], [3, -19, 3, 2]]) {
+    ctx.fillStyle = c[i]; ctx.beginPath(); ctx.arc(x + dx * s, y + dy * s, r * s, 0, 7); ctx.fill();
+  }
+}
+
+/* --- die Katze: getigert, runder Kopf, halb geschlossene grüne Augen, weißes Kinn, ein Ohr leicht geknickt --- */
+const FUR = "#a08868", FUR2 = "#8a7252", STRIPE = "#3d342a", CREAM = "#ece3d2", EYE = "#9cb889", NOSE = "#c48a78";
+function legDraw(x, y, a, len, back) {
+  f.save(); f.translate(x, y); f.rotate(a);
+  f.fillStyle = back ? FUR2 : FUR; f.fillRect(-2, 0, 4, len);
+  f.fillStyle = STRIPE; f.fillRect(-2, Math.round(len * .35), 4, 1); f.fillRect(-2, Math.round(len * .65), 4, 1);
+  f.fillStyle = CREAM; f.fillRect(-2, len - 1, 5, 2);
+  f.restore();
+}
+function drawCat() {
+  const air = cat.y < 0, ph = t * .32 * (speed / 1.5);
+  const bob = air ? 0 : Math.round(Math.abs(Math.sin(ph)) * -1.5);
+  const sq = cat.land > 0 ? cat.land * .15 : 0;
+  // Schatten
+  const sh = Math.max(.4, 1 + cat.y / 40);
+  f.fillStyle = "rgba(40,35,30,.25)"; f.fillRect(Math.round(cat.x - 11 * sh), ground, Math.round(24 * sh), 1);
+  f.save();
+  f.translate(Math.round(cat.x), Math.round(ground - 10 + cat.y + bob));
+  f.scale(1 + sq, 1 - sq);
+  if (air) f.rotate(Math.max(-.22, Math.min(.18, cat.vy * .07)));
+  // Schwanz mit Ringen
+  const sw = Math.sin(t * .1) * 2;
+  f.strokeStyle = FUR; f.lineWidth = 3; f.lineCap = "round";
+  f.beginPath(); f.moveTo(-11, -3); f.quadraticCurveTo(-18, -3 + sw, -18 - sw * .5, -12); f.stroke();
+  f.fillStyle = STRIPE; f.fillRect(-16, -5 + Math.round(sw * .5), 2, 2); f.fillRect(-18 - Math.round(sw * .5), -10, 2, 2); f.fillRect(-19 - Math.round(sw * .5), -13, 3, 2);
+  // Beine hinten
+  const A = air ? .9 : Math.sin(ph) * .75, B = air ? -.8 : Math.sin(ph + Math.PI) * .75;
+  legDraw(-7, 2, air ? .7 : Math.sin(ph + .5) * .75, 8, true); legDraw(7, 2, air ? -.7 : Math.sin(ph + 3.6) * .75, 8, true);
+  // Körper (kräftig, rund)
+  f.fillStyle = FUR; f.beginPath(); f.ellipse(0, 0, 13, 7, 0, 0, 7); f.fill();
+  f.fillStyle = CREAM; f.beginPath(); f.ellipse(2, 5, 10, 3, 0, 0, 7); f.fill();
+  f.fillStyle = STRIPE;   // breite Streifen wie auf dem Foto
+  for (const x of [-9, -5, -1, 3, 7]) { f.fillRect(x, -7, 2, 3); f.fillRect(x - 1, -4, 2, 2); }
+  f.fillRect(-12, -2, 3, 1); f.fillRect(9, -3, 2, 1);
+  // Beine vorne
+  legDraw(-6, 3, A, 8, false); legDraw(8, 3, B, 8, false);
+  // Kopf: rund, leicht zum Betrachter gedreht
+  f.save(); f.translate(13, -6);
+  f.fillStyle = FUR;
+  f.beginPath(); f.moveTo(-6, -4); f.lineTo(-7, -11); f.lineTo(-1, -7); f.fill();     // hinteres Ohr, steht
+  f.beginPath(); f.moveTo(2, -6); f.lineTo(8, -10); f.lineTo(7, -3); f.fill();        // vorderes Ohr, etwas abgeknickt
+  f.fillStyle = "#c9a38f"; f.fillRect(-6, -8, 1, 2);
+  f.fillStyle = FUR; f.beginPath(); f.ellipse(0, 0, 8, 7, 0, 0, 7); f.fill();
+  f.fillStyle = STRIPE; f.fillRect(-3, -7, 1, 3); f.fillRect(-1, -7, 1, 3); f.fillRect(1, -7, 1, 3); f.fillRect(3, -6, 1, 2);   // „M“ auf der Stirn
+  f.fillRect(4, 1, 3, 1); f.fillRect(-7, 1, 2, 1);   // Wangenstreifen
+  f.fillStyle = CREAM; f.beginPath(); f.ellipse(2, 4, 5, 3, 0, 0, 7); f.fill();   // weißes Kinn
+  // Augen: halb geschlossen, grün
+  const blink = (t % 240) < 5;
+  for (const ex of [-3, 3]) {
+    f.fillStyle = blink ? STRIPE : EYE; f.fillRect(ex, -2, 3, blink ? 1 : 2);
+    if (!blink) { f.fillStyle = STRIPE; f.fillRect(ex, -3, 3, 1); f.fillStyle = "#1c1a17"; f.fillRect(ex + 1, -1, 1, 1); }
+  }
+  f.fillStyle = NOSE; f.fillRect(1, 1, 2, 1); f.fillRect(1, 2, 1, 1);
+  f.restore();
+  f.restore();
+}
+
+/* --- Hindernisse je Jahreszeit (+ Karton immer) --- */
+const OBST = [
+  [{ w: 9, h: 10, d: (x) => { f.fillStyle = "#b5643f"; f.fillRect(x + 1, ground - 6, 7, 6); f.fillRect(x, ground - 7, 9, 2); f.fillStyle = "#e58fae"; f.fillRect(x + 2, ground - 10, 2, 2); f.fillRect(x + 5, ground - 11, 2, 2); f.fillStyle = "#5f9a4b"; f.fillRect(x + 4, ground - 9, 1, 2); f.fillRect(x + 3, ground - 8, 1, 1); } }],   // Blumentopf
+  [{ w: 12, h: 9, d: (x) => { f.fillStyle = "#e6c98c"; f.fillRect(x, ground - 5, 12, 5); f.fillRect(x + 2, ground - 8, 8, 3); f.fillRect(x + 4, ground - 9, 2, 1); f.fillRect(x + 8, ground - 9, 1, 1); f.fillStyle = "#d1b06e"; f.fillRect(x + 3, ground - 3, 2, 3); f.fillStyle = "#d94f3f"; f.fillRect(x + 6, ground - 13, 1, 4); f.fillRect(x + 7, ground - 13, 2, 2); } }],   // Sandburg
+  [{ w: 11, h: 8, d: (x) => { f.fillStyle = "#e0782f"; f.beginPath(); f.ellipse(x + 5.5, ground - 4, 6, 4, 0, 0, 7); f.fill(); f.fillStyle = "#c4602f"; f.fillRect(x + 3, ground - 7, 1, 6); f.fillRect(x + 7, ground - 7, 1, 6); f.fillStyle = "#5f7a35"; f.fillRect(x + 5, ground - 10, 2, 3); } }],   // Kürbis
+  [{ w: 10, h: 14, d: (x) => { f.fillStyle = "#f4f8fa"; f.beginPath(); f.arc(x + 5, ground - 4, 5, 0, 7); f.fill(); f.beginPath(); f.arc(x + 5, ground - 11, 3.5, 0, 7); f.fill(); f.fillStyle = "#2e2a26"; f.fillRect(x + 4, ground - 12, 1, 1); f.fillRect(x + 6, ground - 12, 1, 1); f.fillStyle = "#e0782f"; f.fillRect(x + 7, ground - 11, 2, 1); f.fillStyle = "#c4473a"; f.fillRect(x + 2, ground - 8, 7, 1); } }],   // Schneemann
+];
+const BOX = { w: 10, h: 9, d: (x) => { f.fillStyle = "#c69a63"; f.fillRect(x, ground - 9, 10, 9); f.fillStyle = "#a97f4c"; f.fillRect(x, ground - 9, 10, 2); f.fillStyle = "#e9d4a8"; f.fillRect(x + 4, ground - 9, 2, 4); } };
+function spawn() {
+  const s0 = season(), s = { i: s0.f > .5 ? s0.n : s0.i }, k = Math.random() < .3 ? BOX : OBST[s.i][0];
+  obs.push({ x: W + 10, ...k });
+  if (Math.random() < .5) items.push({ x: W + 10 + rnd(40, 60), y: ground - rnd(18, 28) });
+  spawnIn = rnd(70, 140) - Math.min(25, score / 80);
+}
+function spawnDeco() {   // Bäume und Kleinigkeiten am Rand, passend zur Jahreszeit
+  const s0 = season(), s = { i: s0.f > .3 ? s0.n : s0.i };
+  trees.push({ x: W + 20, s: rnd(.8, 1.2), k: s.i, layer: Math.random() < .5 ? .5 : .75 });
+  const small = [["tulip", "tulip", "daisy"], ["sunflower", "daisy", "butterfly"], ["mushroom", "leaves", "leaves"], ["snowpile", "pine", "snowpile"]][s.i];
+  deco.push({ x: W + rnd(10, 60), k: small[Math.floor(Math.random() * 3)] });
+  decoIn = rnd(25, 60);
+}
+function drawDeco(d) {
+  const x = Math.round(d.x), y = ground;
+  switch (d.k) {
+    case "tulip": f.fillStyle = "#5f9a4b"; f.fillRect(x, y - 5, 1, 5); f.fillStyle = ["#e0566a", "#f2c14e", "#e58fae"][x % 3]; f.fillRect(x - 1, y - 7, 3, 2); f.fillRect(x - 1, y - 8, 1, 1); f.fillRect(x + 1, y - 8, 1, 1); break;
+    case "daisy": f.fillStyle = "#fff"; f.fillRect(x - 1, y - 3, 3, 1); f.fillRect(x, y - 4, 1, 3); f.fillStyle = "#f2c14e"; f.fillRect(x, y - 3, 1, 1); break;
+    case "sunflower": f.fillStyle = "#4f8a3a"; f.fillRect(x, y - 10, 1, 10); f.fillRect(x + 1, y - 6, 2, 1); f.fillStyle = "#f2c14e"; f.fillRect(x - 2, y - 13, 5, 5); f.fillStyle = "#6b4c36"; f.fillRect(x - 1, y - 12, 3, 3); break;
+    case "mushroom": f.fillStyle = "#efe4d0"; f.fillRect(x, y - 3, 2, 3); f.fillStyle = "#c4473a"; f.fillRect(x - 2, y - 5, 6, 2); f.fillRect(x - 1, y - 6, 4, 1); f.fillStyle = "#fff"; f.fillRect(x, y - 5, 1, 1); break;
+    case "leaves": for (let i = 0; i < 5; i++) { f.fillStyle = ["#e08a3c", "#c4602f", "#f0b45a"][i % 3]; f.fillRect(x + i * 2 - 4, y - 1 - (i % 2), 2, 1); } break;
+    case "snowpile": f.fillStyle = "#f6f9fb"; f.beginPath(); f.ellipse(x, y, 6, 3, 0, Math.PI, 0); f.fill(); break;
+    case "pine": f.fillStyle = "#3f6b52"; for (let i = 0; i < 3; i++) f.fillRect(x - 4 + i, y - 4 - i * 3, 9 - i * 2, 3); f.fillStyle = "#f4f8fa"; f.fillRect(x - 2, y - 10, 5, 1); f.fillRect(x - 3, y - 7, 2, 1); f.fillStyle = "#6b4c36"; f.fillRect(x, y - 2, 1, 2); break;
+    case "butterfly": { const fy = y - 14 + Math.round(Math.sin(t * .15 + x) * 3), flap = Math.floor(t / 6) % 2; f.fillStyle = "#e9a23b"; f.fillRect(x - 2, fy - flap, 2, 2); f.fillRect(x + 1, fy - flap, 2, 2); f.fillStyle = "#2e2a26"; f.fillRect(x, fy, 1, 2); break; }
+  }
+}
+function particles(s) {   // Blüten, Pollen, Blätter oder Schnee
+  const want = [26, 10, 30, 60][s.i];
+  if (parts.length < want && Math.random() < .5) parts.push({ x: rnd(0, W + 40), y: -4, vy: rnd(.15, .45), vx: rnd(-.4, -.1), p: rnd(0, 6), k: Math.random() < s.f ? s.n : s.i });
+  for (const p of parts) { p.y += p.vy; p.x += p.vx - speed * .25 + Math.sin(t * .04 + p.p) * .2; }
+  parts = parts.filter((p) => p.y < ground + 2 && p.x > -6);
+  for (const p of parts) {
+    const x = Math.round(p.x), y = Math.round(p.y);
+    if (p.k === 0) { f.fillStyle = (x + y) % 2 ? "#f6c5d6" : "#fbe0ea"; f.fillRect(x, y, 2, 1); }
+    else if (p.k === 1) { f.fillStyle = "rgba(255,240,170,.9)"; f.fillRect(x, y, 1, 1); }
+    else if (p.k === 2) { f.fillStyle = ["#e08a3c", "#c4602f", "#f0b45a"][Math.floor(p.p) % 3]; f.fillRect(x, y, Math.floor(t / 10 + p.p) % 2 ? 2 : 1, Math.floor(t / 10 + p.p) % 2 ? 1 : 2); }
+    else { f.fillStyle = "#fff"; f.fillRect(x, y, 1, 1); }
+  }
+}
+function fishDraw(x, y) {
+  x = Math.round(x); y = Math.round(y + Math.sin(t * .08 + x) * 1.5);
+  f.fillStyle = "#5aa1c8"; f.fillRect(x - 3, y - 1, 6, 3); f.fillRect(x - 2, y - 2, 4, 5); f.fillRect(x - 6, y - 2, 2, 1); f.fillRect(x - 5, y - 1, 2, 3); f.fillRect(x - 6, y + 2, 2, 1);
+  f.fillStyle = "#fff"; f.fillRect(x + 1, y - 1, 1, 1);
+}
+
+/* ================= Spielablauf ================= */
+function reset() { obs = []; items = []; speed = 1.5; score = 0; fish = 0; over = false; cat.y = 0; cat.vy = 0; spawnIn = 60; root.querySelector(".a-over").classList.remove("on"); }
+function jump() { if (cat.y === 0 && !over) cat.vy = -3.9; }
+const catBox = () => ({ x: cat.x - 11, y: ground - 17 + cat.y, w: 26, h: 16 });
+const hits = (o) => { const c = catBox(); return c.x < o.x + o.w - 2 && c.x + c.w > o.x + 2 && c.y + c.h > ground - o.h + 1; };
+function step(dt) {
+  t += dt; clock += dt * 16.67;
+  if (mode === "play" && (idle += dt) > 360) { mode = "auto"; reset(); root.querySelector(".a-hud").hidden = true; }   // 6 s nichts gedrückt: Automatik
+  if (over) return;
+  speed += .00045 * dt; dist += speed * dt; score += .1 * dt * speed / 1.5;
+  cat.vy += .22 * dt; cat.y = Math.min(0, cat.y + cat.vy * dt);
+  if (cat.y === 0 && cat.vy > 0) { if (cat.vy > 1.5) cat.land = 1; cat.vy = 0; }
+  cat.land = Math.max(0, cat.land - .1 * dt);
+  if ((spawnIn -= dt) <= 0) spawn();
+  if ((decoIn -= dt) <= 0) spawnDeco();
+  for (const o of obs) o.x -= speed * dt;
+  for (const i of items) i.x -= speed * dt;
+  for (const d of deco) d.x -= speed * dt;
+  for (const tr of trees) tr.x -= speed * tr.layer * dt;
+  obs = obs.filter((o) => o.x > -20); items = items.filter((i) => i.x > -10 && !i.got); deco = deco.filter((d) => d.x > -10); trees = trees.filter((tr) => tr.x > -20);
+  if (mode === "auto") {
+    const n = obs.find((o) => o.x + o.w > cat.x - 8);
+    if (n && cat.y === 0 && n.x - (cat.x + 14) < speed * 13) jump();
+    const fi = items.find((i) => i.x > cat.x);
+    if (fi && cat.y === 0 && fi.x - cat.x < speed * 15 && fi.x - cat.x > speed * 8 && !(n && n.x - cat.x < speed * 40)) jump();
+  }
+  for (const it of items) { const c = catBox(); if (it.x > c.x && it.x < c.x + c.w + 4 && it.y > c.y - 4 && it.y < c.y + c.h) { it.got = true; fish++; score += 10; } }
+  if (exit) cat.x += speed * 2 * dt;
+  if (!exit && obs.some(hits)) {
+    if (mode === "auto") obs = obs.filter((o) => !hits(o));
+    else { over = true; hi = Math.max(hi, Math.floor(score)); root.querySelector(".a-over").classList.add("on"); }
+  }
+}
+let shown = -1;
+function draw() {
+  const s = season(), sc = s;
+  // Himmel und Hügel (Hintergrund)
+  const sky = g.createLinearGradient(0, 0, 0, ground);
+  sky.addColorStop(0, mix(SEASONS[s.i].sky[0], SEASONS[s.n].sky[0], s.f)); sky.addColorStop(1, mix(SEASONS[s.i].sky[1], SEASONS[s.n].sky[1], s.f));
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  if (s.i === 1 || (s.i === 0 && s.f > 0)) { g.fillStyle = `rgba(255,236,160,${s.i === 1 ? 1 - s.f : s.f})`; g.beginPath(); g.arc(W * .8, H * .18, 9, 0, 7); g.fill(); }
+  hills(ground - 22, 14, 70, dist * .2, col(s, "far"));
+  hills(ground - 6, 9, 40, dist * .45, col(s, "mid"));
+  // Vordergrund auf eigener Ebene (harte Kanten)
+  f.clearRect(0, 0, W, H);
+  for (const tr of trees.filter((tr) => tr.layer < .6)) tree(f, Math.round(tr.x), ground - 4, tr.s * .8, tr.k);
+  for (const tr of trees.filter((tr) => tr.layer >= .6)) tree(f, Math.round(tr.x), ground, tr.s, tr.k);
+  // Boden
+  f.fillStyle = col(sc, "grass"); f.fillRect(0, ground, W, 3);
+  f.fillStyle = col(sc, "soil"); f.fillRect(0, ground + 3, W, H - ground);
+  f.fillStyle = col(sc, "grassD");
+  for (let x = -Math.round(dist % 12); x < W; x += 12) { f.fillRect(x, ground - 1, 1, 1); f.fillRect(x + 5, ground + 5 + (x & 4 ? 3 : 0), 2, 1); }
+  for (const d of deco) drawDeco(d);
+  for (const it of items) fishDraw(it.x, it.y);
+  for (const o of obs) o.d(Math.round(o.x));
+  drawCat();
+  particles(s);
+  // harte Kanten: Halbtransparenz wegrechnen
+  const img = f.getImageData(0, 0, W, H), a = img.data;
+  for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 90 ? 255 : 0;
+  f.putImageData(img, 0, 0);
+  g.drawImage(fgC, 0, 0);
+  out.drawImage(low, 0, 0, W * P, H * P);
+  // Karte passt sich der Jahreszeit an
+  const now = s.f > .5 ? s.n : s.i;
+  if (now !== shown) {
+    shown = now;
+    root.style.setProperty("--a-accent", SEASONS[now].accent);
+    root.style.setProperty("--a-accent-d", SEASONS[now].accentD);
+    const label = root.querySelector(".a-season");
+    if (label) label.textContent = SEASONS[now].name;
+  }
+  if (mode === "play") {
+    root.querySelector(".a-score").textContent = Math.floor(score);
+    root.querySelector(".a-hi").textContent = "Rekord " + hi;
+    root.querySelector(".a-fish").textContent = "Fische " + fish;
+  }
+}
+let last = 0;
+function loop(now) { if (!running) return; const dt = Math.min(2.5, (now - last) / 16.67 || 1); last = now; step(dt); draw(); requestAnimationFrame(loop); }
+function play(e) {
+  if (!running) return;
+  if (e.type === "keydown" && ((e.code !== "Space" && e.code !== "ArrowUp") || e.target.closest?.("input, button, textarea"))) return;
+  if (e.type === "pointerdown" && (e.target !== cv)) return;
+  e.preventDefault();
+  if (over) { reset(); return; }
+  if (mode === "auto") { mode = "play"; reset(); root.querySelector(".a-hud").hidden = false; }
+  idle = 0;
+  jump();
+}
+addEventListener("keydown", play); addEventListener("pointerdown", play); addEventListener("resize", () => { if (running) size(); });
+function start(el) {
+  root = el; cv = el.querySelector("canvas"); out = cv.getContext("2d");
+  if (running) return;
+  running = true; exit = 0; mode = "auto";
+  size(); reset();
+  trees = []; deco = []; parts = [];
+  for (let i = 0; i < 8; i++) { spawnDeco(); trees[trees.length - 1].x = rnd(0, W); deco[deco.length - 1].x = rnd(0, W); }
+  shown = -1; last = performance.now();
+  requestAnimationFrame(loop);
+}
+const stop = () => { running = false; };
+// Nach erfolgreicher Anmeldung: Katze rennt aus dem Bild
+const leave = () => new Promise((done) => { exit = 1; mode = "auto"; setTimeout(done, 900); });
+return { start, stop, leave };
+})();
+
 // ---------- Cloud: Anmeldung mit 2FA und Abgleich mit dem Snookpad-Server ----------
 // Die Datenbank auf dem Server ist das Original. Der Browser hält eine Kopie (schneller Start, offline arbeiten).
 // Änderungen landen in einer Warteschlange (Outbox) und werden gesendet, sobald der Server erreichbar ist.
@@ -5039,7 +5424,7 @@ function persistCloud() {
   store_.set("stateUpdated", cloud.stateUpdated);
 }
 // Übersicht ohne Notizbuch-Inhalte; Einstellungen, die nur dieses Gerät betreffen, bleiben hier
-const DEVICE_SETTINGS = ["penSeen", "finger"];
+const DEVICE_SETTINGS = ["penSeen", "finger", "idle"];
 function cloudSnapshot() {
   const data = snapshot(false);
   data.settings = Object.fromEntries(Object.entries(settings).filter(([key]) => !DEVICE_SETTINGS.includes(key)));
@@ -5066,7 +5451,14 @@ async function api(method, path, body) {
 // Nach dem Laden der Kopie: was nicht in der Warteschlange steht, gilt als schon auf dem Server
 function cloudStart() {
   if (!cloudOn()) return document.documentElement.classList.remove("locked", "boot");
+  document.querySelectorAll(".netdot").forEach((d) => (d.hidden = false));
+  if (!cloud.pinging) {   // Statuspunkt regelmäßig prüfen (nur einmal einrichten)
+    cloud.pinging = true;
+    setInterval(() => { if (document.visibilityState === "visible" && $("#auth")?.hidden !== false) ping(); }, 60e3);
+    addEventListener("online", ping); addEventListener("offline", ping);
+  }
   if (!cloud.token) return showLogin();
+  ping();
   allPages().forEach((p) => { if (!cloud.outbox.put[p.id]) cloud.sent.set(p.id, p.items); });
   cloud.stateJson = cloud.outbox.state ? null : JSON.stringify(cloudSnapshot());
   cloud.ready = true;
@@ -5287,126 +5679,183 @@ function sessionLost() {
   store_.del("token");
   showLogin("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an. Nicht gesendete Änderungen bleiben erhalten.");
 }
+// Anmeldeseite: Katze im Hintergrund, Karte mit Anmelden / Registrieren, 2FA ist Pflicht
+const authUI = { view: "", timer: null };
 function showLogin(notice = "") {
   let box = $("#auth");
-  if (!box) { box = el("div", ""); box.id = "auth"; document.body.append(box); }
+  if (!box) {
+    box = el("div", "");
+    box.id = "auth";
+    box.innerHTML = `<canvas class="a-scene"></canvas><div class="a-ui"><div class="lcard"><div class="lhead"><img alt=""><div><b>Snookpad</b><span class="lsub"><i></i><span class="a-season">Frühling</span></span></div><span class="ldot" title="Verbindung wird geprüft …"></span></div><div class="lview"></div></div></div><div class="a-over"><b>Autsch!</b><br><small>Leertaste oder tippen: neue Runde</small></div><div class="a-hud" hidden><span class="a-fish"></span><span class="a-score"></span><span class="a-hi"></span></div>`;
+    box.querySelector(".lhead img").src = document.querySelector(".brand .logo img")?.src || "bilder/logo.jpg";
+    document.body.append(box);
+  }
   box.hidden = false;
   document.documentElement.classList.add("locked");
   document.documentElement.classList.remove("boot");
-  const card = el("form", ""), logo = document.querySelector(".brand .logo img")?.cloneNode();
-  card.className = "acard";
-  const head = el("div", "");
-  head.className = "ahead";
-  if (logo) head.append(logo);
-  head.append(el("h1", "Snookpad"));
-  const msg = el("p", notice);
-  msg.className = "amsg";
-  const field = (label, type, name, attrs = {}) => {
-    const wrap = el("label", ""), input = el("input", "");
-    Object.assign(input, { type, name, required: true, ...attrs });
-    wrap.append(el("span", label), input);
-    return [wrap, input];
-  };
-  const button = (text) => { const b = el("button", text); b.type = "submit"; b.className = "primary"; return b; };
-  const busy = (form, on) => form.querySelectorAll("button, input").forEach((x) => (x.disabled = on));
-  const fail = (e) => { msg.textContent = e.offline ? "Server nicht erreichbar. Bitte Internetverbindung prüfen." : e.message; msg.className = "amsg error"; };
-
-  // Schritt 1: E-Mail und Passwort
-  const [mailRow, mail] = field("E-Mail", "email", "email", { autocomplete: "username", value: cloud.email || "" });
-  const [pwRow, pw] = field("Passwort", "password", "password", { autocomplete: "current-password" });
-  const toRegister = el("button", "Noch kein Konto? Registrieren", () => registerStep());
-  toRegister.type = "button";
-  toRegister.className = "alink plain";
-  card.append(head, msg, mailRow, pwRow, button("Anmelden"), toRegister);
-  card.onsubmit = async (e) => {
+  LoginScene.start(box);
+  clearInterval(authUI.timer);
+  authUI.timer = setInterval(ping, 15e3);
+  loginView(notice);
+  ping();
+}
+// Grüner Punkt: Server und Datenbank erreichbar; rot: nicht erreichbar (Antwortzeit beim Drüberfahren)
+async function ping() {
+  const t0 = performance.now();
+  let ok = false;
+  try { const r = await fetch(SERVER_URL + "/api/health", { cache: "no-store" }); ok = r.ok && (await r.json()).db !== false; } catch {}
+  const ms = Math.round(performance.now() - t0);
+  document.querySelectorAll(".ldot, .netdot").forEach((dot) => {
+    dot.classList.toggle("off", !ok);
+    dot.title = ok ? `Server und Datenbank verbunden · ${ms} ms` : "Keine Verbindung zu Server oder Datenbank";
+  });
+  if (!$("#auth")?.hidden) {
+    if (!ok && ["login", "register"].includes(authUI.view)) offlineView();
+    else if (ok && authUI.view === "offline") loginView();
+  }
+  return ok;
+}
+function authCard(name, ...children) {
+  authUI.view = name;
+  const view = $("#auth .lview"), form = el("form", "");
+  form.append(...children);
+  view.replaceChildren(form);
+  return form;
+}
+const authInput = (placeholder, type, attrs = {}) => { const i = el("input", ""); Object.assign(i, { placeholder, type, required: true, ...attrs }); return i; };
+const authMsg = (text = "") => { const m = el("p", text); m.className = "lmsg" + (text ? " info" : ""); return m; };
+const authButton = (text) => { const b = el("button", text); b.className = "lgo"; return b; };
+function authTabs(active) {
+  const tabs = el("div", "");
+  tabs.className = "ltabs";
+  [["Anmelden", "login"], ["Registrieren", "register"]].forEach(([text, key]) => {
+    const b = el("button", text, () => { if (key !== active) (key === "login" ? loginView : registerView)(); });
+    b.type = "button";
+    if (key === active) b.className = "on";
+    tabs.append(b);
+  });
+  return tabs;
+}
+function authFail(form, msg, e) {
+  msg.textContent = e.offline ? "Server nicht erreichbar." : e.message;
+  msg.className = "lmsg";
+  form.closest(".lcard").classList.remove("shake");
+  void form.offsetWidth;
+  form.closest(".lcard").classList.add("shake");
+}
+const authBusy = (form, on) => { form.querySelectorAll("button, input").forEach((x) => (x.disabled = on)); form.querySelector(".lgo")?.classList.toggle("busy", on); };
+function loginView(notice = "") {
+  const mail = authInput("E-Mail", "email", { autocomplete: "username", value: cloud.email || "" });
+  const pw = authInput("Passwort", "password", { autocomplete: "current-password" });
+  const msg = authMsg(notice);
+  const form = authCard("login", authTabs("login"), mail, pw, msg, authButton("Anmelden"));
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    busy(card, true);
+    authBusy(form, true);
     try {
       const r = await api("POST", "/api/login", { email: mail.value, password: pw.value });
-      codeStep(r, mail.value.trim().toLowerCase());
-    } catch (err) { fail(err); busy(card, false); }
+      codeView(r, mail.value.trim().toLowerCase());
+    } catch (err) { authBusy(form, false); authFail(form, msg, err); }
   };
-  box.replaceChildren(card);
   (cloud.email ? pw : mail).focus();
-
-  // Registrierung: das Konto wartet danach auf Freigabe durch einen Admin
-  function registerStep() {
-    const form = el("form", ""), info = el("p", "");
-    form.className = "acard";
-    info.className = "amsg";
-    const [rMailRow, rMail] = field("E-Mail", "email", "email", { autocomplete: "username" });
-    const [rPwRow, rPw] = field("Passwort (mindestens 10 Zeichen)", "password", "password", { autocomplete: "new-password", minLength: 10 });
-    const [rPw2Row, rPw2] = field("Passwort wiederholen", "password", "password2", { autocomplete: "new-password", minLength: 10 });
-    const back = el("button", "Zurück", () => showLogin());
-    back.type = "button";
-    const row = el("div", "");
-    row.className = "arow";
-    row.append(back, button("Registrieren"));
-    form.append(head, el("h2", "Konto anlegen"), el("p", "Nach der Registrierung muss dein Konto erst freigegeben werden. Danach kannst du dich anmelden und richtest die Zwei-Faktor-Anmeldung ein."), info, rMailRow, rPwRow, rPw2Row, row);
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      if (rPw.value !== rPw2.value) { info.textContent = "Die Passwörter stimmen nicht überein."; info.className = "amsg error"; return; }
-      busy(form, true);
-      try {
-        await api("POST", "/api/register", { email: rMail.value, password: rPw.value });
-        const done = el("div", "");
-        done.className = "acard";
-        const ok = el("button", "Zur Anmeldung", () => showLogin());
-        ok.className = "primary";
-        done.append(head, el("h2", "Registrierung eingegangen"), el("p", "Sobald dein Konto freigegeben ist, kannst du dich mit deiner E-Mail und deinem Passwort anmelden."), ok);
-        cloud.email = rMail.value.trim().toLowerCase();
-        box.replaceChildren(done);
-      } catch (err) { info.textContent = err.offline ? "Server nicht erreichbar." : err.message; info.className = "amsg error"; busy(form, false); }
-    };
-    box.replaceChildren(form);
-    rMail.focus();
+}
+function registerView() {
+  const mail = authInput("E-Mail", "email", { autocomplete: "username" });
+  const pw = authInput("Passwort (mind. 10 Zeichen)", "password", { autocomplete: "new-password", minLength: 10 });
+  const pw2 = authInput("Passwort wiederholen", "password", { autocomplete: "new-password", minLength: 10 });
+  const msg = authMsg();
+  const form = authCard("register", authTabs("register"), mail, pw, pw2, msg, authButton("Weiter"));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (pw.value !== pw2.value) return authFail(form, msg, new Error("Die Passwörter stimmen nicht überein."));
+    authBusy(form, true);
+    try {
+      const r = await api("POST", "/api/register", { email: mail.value, password: pw.value });
+      cloud.email = mail.value.trim().toLowerCase();
+      codeView({ ...r, step: "setup" }, cloud.email, true);   // 2FA ist Pflicht und wird sofort eingerichtet
+    } catch (err) { authBusy(form, false); authFail(form, msg, err); }
+  };
+  mail.focus();
+}
+// Code aus der Authenticator-App; beim ersten Mal mit QR-Code zum Einrichten
+function codeView(r, email, registering = false) {
+  const parts = [el("h2", r.step === "setup" ? "2FA einrichten" : "Code aus der Authenticator-App")];
+  if (r.step === "setup") {
+    const qr = QR.canvas(r.uri, 150);
+    qr.className = "lqr";
+    const hint = el("p", "Mit der Authenticator-App scannen · ");
+    hint.className = "lhint";
+    const link = el("a", "Auf diesem Gerät öffnen");
+    link.href = r.uri;
+    const key = el("button", "Schlüssel anzeigen", () => { key.replaceWith(el("code", r.secret.match(/.{1,4}/g).join(" "))); });
+    key.type = "button";
+    key.className = "llink";
+    hint.append(link, " · ", key);
+    parts.push(qr, hint);
   }
-
-  // Schritt 2: Code aus der Authenticator-App (beim ersten Mal vorher einrichten)
-  function codeStep(r, email) {
-    const form = el("form", "");
-    form.className = "acard";
-    const info = el("p", "");
-    info.className = "amsg";
-    form.append(head);
-    if (r.step === "setup") {
-      form.append(el("h2", "Zwei-Faktor-Anmeldung einrichten"),
-        el("p", "Scanne den QR-Code mit einer Authenticator-App, z. B. Google Authenticator, Microsoft Authenticator oder 2FAS. Danach den angezeigten 6-stelligen Code eingeben."));
-      const qr = QR.canvas(r.uri, 220);
-      qr.className = "aqr";
-      const key = el("code", r.secret.match(/.{1,4}/g).join(" "));
-      const link = el("a", "Auf diesem Gerät in der Authenticator-App öffnen");
-      link.href = r.uri;
-      link.className = "alink";
-      const keyRow = el("p", "Oder den Schlüssel von Hand eintragen: ");
-      keyRow.className = "akey";
-      keyRow.append(key);
-      form.append(qr, link, keyRow);
-    } else form.append(el("p", "Gib den aktuellen 6-stelligen Code aus deiner Authenticator-App ein."));
-    const [codeRow, code] = field("Code", "text", "code", { inputMode: "numeric", autocomplete: "one-time-code", pattern: "[0-9 ]{6,7}", maxLength: 7 });
-    const back = el("button", "Zurück", () => showLogin());
-    back.type = "button";
-    const row = el("div", "");
-    row.className = "arow";
-    row.append(back, button(r.step === "setup" ? "Einrichten und anmelden" : "Bestätigen"));
-    form.append(info, codeRow, row);
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      busy(form, true);
-      try {
-        const done = await api("POST", "/api/code", { ticket: r.ticket, code: code.value });
-        cloud.admin = !!done.admin;
-        store_.set("admin", cloud.admin);
-        await loggedIn(done.token, email);
-      } catch (err) { info.textContent = err.offline ? "Server nicht erreichbar." : err.message; info.className = "amsg error"; busy(form, false); code.select(); }
+  const boxes = el("div", "");
+  boxes.className = "lcode";
+  const inputs = Array.from({ length: 6 }, () => authInput("", "text", { inputMode: "numeric", maxLength: 1, autocomplete: "one-time-code", ariaLabel: "Ziffer" }));
+  boxes.append(...inputs);
+  const msg = authMsg();
+  const back = el("button", "Zurück", () => (registering ? registerView : loginView)());
+  back.type = "button";
+  back.className = "llink";
+  const form = authCard(r.step === "setup" ? "setup" : "code", ...parts, boxes, msg, back);
+  let sending = false;
+  const submit = async () => {
+    const code = inputs.map((i) => i.value).join("");
+    if (code.length < 6 || sending) return;
+    sending = true;
+    authBusy(form, true);
+    try {
+      const done = await api("POST", "/api/code", { ticket: r.ticket, code });
+      if (done.pending) return waitView();
+      cloud.admin = !!done.admin;
+      store_.set("admin", cloud.admin);
+      await LoginScene.leave();
+      await loggedIn(done.token, email);
+    } catch (err) {
+      authBusy(form, false);
+      authFail(form, msg, err);
+      inputs.forEach((i) => (i.value = ""));
+      inputs[0].focus();
+    } finally { sending = false; }
+  };
+  inputs.forEach((input, n) => {
+    input.oninput = () => {
+      const digits = input.value.replace(/\D/g, "");
+      if (digits.length > 1) { digits.slice(0, 6).split("").forEach((d, i) => (inputs[i].value = d)); inputs[Math.min(5, digits.length - 1)].focus(); }   // eingefügter oder automatisch ausgefüllter Code
+      else { input.value = digits; if (digits && inputs[n + 1]) inputs[n + 1].focus(); }
+      submit();
     };
-    box.replaceChildren(form);
-    code.focus();
-  }
+    input.onkeydown = (e) => { if (e.key === "Backspace" && !input.value && inputs[n - 1]) inputs[n - 1].focus(); };
+    input.maxLength = n === 0 ? 6 : 1;   // ins erste Feld darf der ganze Code eingefügt werden
+  });
+  form.onsubmit = (e) => { e.preventDefault(); submit(); };
+  inputs[0].focus();
+}
+function waitView() {
+  const ok = authButton("Zur Anmeldung");
+  ok.type = "button";
+  ok.onclick = () => loginView();
+  const info = el("p", "2FA ist eingerichtet. Sobald der Admin dein Konto freigibt, kannst du dich anmelden.");
+  info.className = "lhint";
+  authCard("wait", el("h2", "Wartet auf Freigabe"), info, ok);
+}
+function offlineView() {
+  const again = authButton("Nochmal versuchen");
+  again.type = "button";
+  again.onclick = () => ping();
+  const info = el("p", "Der Snookpad-Server ist gerade nicht erreichbar. Snookpad versucht es weiter.");
+  info.className = "lhint";
+  authCard("offline", el("h2", "Keine Verbindung"), info, again);
 }
 function hideLogin() {
   $("#auth")?.setAttribute("hidden", "");
   document.documentElement.classList.remove("locked", "boot");
+  LoginScene.stop();
+  clearInterval(authUI.timer);
 }
 // Nach erfolgreicher Anmeldung: Kopie im Browser mit dem Konto zusammenbringen
 async function loggedIn(token, email) {
@@ -5508,12 +5957,92 @@ function accountPane(add) {
     try { await api("POST", "/api/password", { old: oldPw.value, new: newPw.value }); pwMsg.textContent = "Passwort geändert. Andere Geräte wurden abgemeldet."; oldPw.value = newPw.value = ""; }
     catch (err) { pwMsg.textContent = err.message; }
   };
+  // Angemeldete Geräte: jedes einzeln abmelden
+  const devices = el("div", "");
+  devices.className = "devlist";
+  devices.append(el("small", "Lädt …"));
+  const loadDevices = async () => {
+    let list;
+    try { list = (await api("GET", "/api/sessions")).sessions; } catch (e) { devices.replaceChildren(el("small", e.offline ? "Server nicht erreichbar." : e.message)); return; }
+    devices.replaceChildren(...list.map((d) => {
+      const row = el("div", ""), text = el("div", "");
+      row.className = "dev";
+      const name = el("b", d.name);
+      if (d.current) { const me = el("span", "dieses Gerät"); me.className = "upill me"; name.append(me); }
+      text.append(name, el("small", `zuletzt aktiv ${new Date(d.used).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} · angemeldet seit ${new Date(d.created).toLocaleDateString("de-DE")}${d.ip ? " · " + d.ip : ""}`));
+      const btn = d.current ? el("button", "Abmelden", () => logout(false))
+        : el("button", "Abmelden", () => ask(`${d.name} abmelden? Dort muss man sich danach neu anmelden.`, [["Abmelden", async () => { try { await api("DELETE", "/api/sessions/" + d.id); loadDevices(); } catch (e) { toast(e.message); } }]]));
+      row.append(text, btn);
+      return row;
+    }));
+  };
+  loadDevices();
   add(setRow("Angemeldet als", cloud.email || "", el("span", "")),
+    setRow("Angemeldete Geräte", "Alle Geräte, auf denen dein Konto gerade angemeldet ist", el("span", "")), devices,
     setRow("Abgleich", `${status.textContent} · zuletzt: ${last}`, syncNow),
     setRow("Passwort ändern", "Meldet alle anderen Geräte ab", pwBox),
     setRow("Abmelden", "Entfernt die Kopie der Notizen aus diesem Browser", out),
     setRow("Überall abmelden", "Zum Beispiel, wenn ein Gerät verloren gegangen ist", outAll),
     setRow("Server", SERVER_URL, el("span", "")));
+}
+
+// ---------- Einstellungen: Server (nur Admin) – Zustand und Anmeldeprotokoll ----------
+async function serverPane(pane) {
+  const box = el("div", "");
+  box.className = "srvpane";
+  box.append(el("p", "Lädt …"));
+  pane.append(box);
+  let st, log;
+  try { [st, log] = await Promise.all([api("GET", "/api/admin/status"), api("GET", "/api/admin/log?limit=300")]); }
+  catch (e) { box.replaceChildren(el("p", e.offline ? "Server nicht erreichbar." : e.message)); return; }
+  const mb = (b) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + " MB";
+  const since = (t) => { const h = Math.floor((Date.now() - t) / 36e5); return h < 1 ? "unter 1 Stunde" : h < 48 ? `${h} Stunden` : `${Math.floor(h / 24)} Tagen`; };
+  const tile = (title, value, sub = "", warn = false) => { const t = el("div", ""); t.className = "stile" + (warn ? " warn" : ""); t.append(el("small", title), el("b", String(value)), el("span", sub)); return t; };
+  const backupAge = st.backups.lastTime ? Date.now() - st.backups.lastTime : Infinity;
+  const tiles = el("div", "");
+  tiles.className = "stiles";
+  tiles.append(
+    tile("Server", "Version " + st.version, `läuft seit ${since(st.started)} · Node ${st.node}`),
+    tile("Datenbank", mb(st.dbBytes), `${st.notebooks} Notizbücher`),
+    tile("Letztes Backup", st.backups.lastTime ? new Date(st.backups.lastTime).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "keins", `${st.backups.count} von ${st.backups.keep} aufbewahrt · ${mb(st.backups.bytes)}`, backupAge > 26 * 36e5),
+    tile("Benutzer", st.users.total, `${st.users.active} aktiv · ${st.users.pending} wartend · ${st.users.blocked} gesperrt`),
+    tile("Ohne 2FA", st.users.no2fa, "aktive Konten, die 2FA noch nicht eingerichtet haben", st.users.no2fa > 0),
+    tile("Angemeldete Geräte", st.devices, "über alle Konten"),
+    tile("Fehlversuche (24 h)", st.failed24h, "falsches Passwort oder falscher Code", st.failed24h >= 10),
+    st.updates ? tile("Automatische Updates", st.updates.on ? "an" : "aus", st.updates.on ? `alle ${st.updates.every} Min. · zuletzt: ${st.updates.lastCheck ? new Date(st.updates.lastCheck).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + ", " + st.updates.result : "noch nicht geprüft"}` : "SERVER_SOURCE fehlt", !st.updates.on || /fehlerhaft|nicht erreichbar/.test(st.updates.result)) : "");
+  // Anmeldeprotokoll mit Filter
+  const filter = { show: "all" };
+  const logBox = el("div", ""), bar = el("div", "");
+  bar.className = "seg";
+  const table = () => {
+    const rows = log.log.filter((r) => filter.show === "all" || (filter.show === "fail" ? !r.ok : r.ok));
+    const t = el("table", ""), head = el("tr", "");
+    t.className = "utable";
+    ["Zeit", "E-Mail", "Ergebnis", "Gerät", "IP"].forEach((h) => head.append(el("th", h)));
+    const thead = el("thead", ""), tbody = el("tbody", "");
+    thead.append(head);
+    rows.forEach((r) => {
+      const tr = el("tr", ""), res = el("span", r.event);
+      res.className = "upill " + (r.ok ? "ok" : "bad");
+      [el("span", new Date(r.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" })), el("span", r.email || "–"), res, el("span", r.device || "–"), el("span", r.ip || "–")]
+        .forEach((c) => { const td = el("td", ""); td.append(c); tr.append(td); });
+      tbody.append(tr);
+    });
+    if (!rows.length) { const tr = el("tr", ""), td = el("td", "Keine Einträge."); td.colSpan = 5; td.className = "uempty"; tr.append(td); tbody.append(tr); }
+    t.append(thead, tbody);
+    const wrap = el("div", "");
+    wrap.className = "uwrap";
+    wrap.append(t);
+    logBox.replaceChildren(wrap);
+    bar.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.k === filter.show));
+  };
+  [["Alle", "all"], ["Fehlgeschlagen", "fail"], ["Erfolgreich", "ok"]].forEach(([name, k]) => { const b = el("button", name, () => { filter.show = k; table(); }); b.dataset.k = k; bar.append(b); });
+  const reload = el("button", "Aktualisieren", () => renderSettings("Server"));
+  const head = el("div", "");
+  head.className = "loghead";
+  head.append(el("h3", "Anmeldeprotokoll"), bar, reload);
+  box.replaceChildren(tiles, head, el("small", `Die letzten ${log.log.length} Einträge · Einträge werden nach 90 Tagen gelöscht`), logBox);
+  table();
 }
 
 // ---------- Einstellungen: Benutzer (nur Admin) ----------
@@ -5597,7 +6126,7 @@ async function usersPane(pane) {
       tr.append(mail,
         cell(pill(label[u.status], u.status)),
         cell(el("span", u.admin ? "Admin" : "Benutzer")),
-        cell(u.status === "pending" ? el("span", "–") : u.tfa ? pill("✓ eingerichtet", "ok") : pill("✗ fehlt", "bad")),
+        cell(u.tfa ? pill("✓ eingerichtet", "ok") : u.status === "pending" ? el("span", "–") : pill("✗ fehlt", "bad")),
         cell(el("span", day(u.created))),
         cell(el("span", u.seen ? day(u.seen) : "noch nie")),
         cell(el("span", u.mb + " MB")),
@@ -5618,6 +6147,102 @@ async function usersPane(pane) {
   };
   draw();
 }
+
+// ---------- Ruhemodus: Bildschirmschoner nach einigen Minuten ohne Eingabe ----------
+// Die Katze schläft auf einem Kissen, darüber die Uhrzeit. Alles wandert sehr langsam, damit sich nichts einbrennt.
+// Einstellung: Einstellungen › Darstellung › Ruhemodus (Aus oder nach 2–30 Minuten). Jede Taste oder Berührung beendet ihn.
+const Rest = (() => {
+  let lastInput = Date.now(), box = null, raf = 0;
+  const poke = () => { lastInput = Date.now(); };
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((t) => addEventListener(t, poke, { passive: true, capture: true }));
+
+  const FUR = "#a08868", STRIPE = "#3d342a", CREAM = "#ece3d2";
+  function sleepingCat(g, x, y, t) {
+    const breath = Math.sin(t / 900) * 0.6;
+    g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(x - 20, y + 7, 40, 2);                   // Schatten
+    g.fillStyle = "#c96f6f"; g.beginPath(); g.ellipse(x, y + 4, 22, 5, 0, 0, 7); g.fill();  // Kissen
+    g.fillStyle = "#b25a5a"; g.fillRect(x - 21, y + 5, 42, 2);
+    g.fillStyle = FUR; g.beginPath(); g.ellipse(x, y - 4, 15, 8 + breath, 0, 0, 7); g.fill();   // Körper, atmet
+    g.fillStyle = STRIPE; for (const dx of [-8, -3, 2, 7]) g.fillRect(x + dx, y - 11 - Math.round(breath), 2, 3);
+    g.strokeStyle = FUR; g.lineWidth = 3; g.lineCap = "round";                                // Schwanz um den Körper
+    g.beginPath(); g.moveTo(x - 13, y - 1); g.quadraticCurveTo(x - 6, y + 5, x + 8, y + 2); g.stroke();
+    g.fillStyle = STRIPE; g.fillRect(x - 6, y + 1, 2, 2); g.fillRect(x + 2, y + 2, 2, 2);
+    g.fillStyle = FUR; g.beginPath(); g.ellipse(x + 11, y - 5, 7, 6, 0, 0, 7); g.fill();           // Kopf, liegt
+    g.beginPath(); g.moveTo(x + 7, y - 9); g.lineTo(x + 7, y - 14); g.lineTo(x + 11, y - 10); g.fill();
+    g.beginPath(); g.moveTo(x + 13, y - 10); g.lineTo(x + 17, y - 13); g.lineTo(x + 17, y - 7); g.fill();
+    g.fillStyle = CREAM; g.beginPath(); g.ellipse(x + 13, y - 2, 4, 2.5, 0, 0, 7); g.fill();
+    g.fillStyle = STRIPE; g.fillRect(x + 9, y - 6, 3, 1); g.fillRect(x + 14, y - 6, 3, 1);    // geschlossene Augen
+    g.fillRect(x + 9, y - 10, 1, 2); g.fillRect(x + 11, y - 10, 1, 2);
+    g.fillStyle = "#c48a78"; g.fillRect(x + 13, y - 3, 2, 1);
+    // kleine „z“, die langsam aufsteigen
+    g.fillStyle = "rgba(255,255,255,.85)"; g.font = "bold 7px monospace";
+    for (let i = 0; i < 3; i++) {
+      const p = ((t / 2600 + i / 3) % 1);
+      g.globalAlpha = Math.sin(p * Math.PI);
+      g.fillText("z", x + 18 + p * 8 + i * 2, y - 14 - p * 18);
+    }
+    g.globalAlpha = 1;
+  }
+  function start() {
+    if (box) return;
+    write();   // vorher speichern
+    box = el("div", "");
+    box.id = "rest";
+    const cv = el("canvas", ""), clock = el("div", "");
+    clock.className = "restclock";
+    box.append(cv, clock);
+    document.body.append(box);
+    const g = cv.getContext("2d"), P = 4;
+    const stop = (e) => { e.preventDefault(); e.stopPropagation(); end(); };
+    box.addEventListener("pointerdown", stop);
+    let first = null;
+    box.addEventListener("pointermove", (e) => { first ||= [e.clientX, e.clientY]; if (Math.hypot(e.clientX - first[0], e.clientY - first[1]) > 12) end(); });
+    addEventListener("keydown", keyStop, true);
+    const t0 = performance.now();
+    const frame = (now) => {
+      if (!box) return;
+      const W = Math.ceil(innerWidth / P), H = Math.ceil(innerHeight / P), t = now - t0;
+      if (cv.width !== W) { cv.width = W; cv.height = H; }
+      g.imageSmoothingEnabled = false;
+      // ruhiger Himmel, Farbe wandert langsam durch die Jahreszeiten-Töne
+      const hue = 215 + Math.sin(t / 40000) * 25;
+      const sky = g.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, `hsl(${hue}, 28%, 30%)`); sky.addColorStop(1, `hsl(${hue + 20}, 30%, 42%)`);
+      g.fillStyle = sky; g.fillRect(0, 0, W, H);
+      g.fillStyle = "rgba(255,255,255,.55)";
+      for (let i = 0; i < 40; i++) {   // Sterne, funkeln leise
+        const sx = (i * 97) % W, sy = (i * 53) % Math.floor(H * 0.6), a = 0.3 + 0.3 * Math.sin(t / 1500 + i);
+        g.globalAlpha = a; g.fillRect(sx, sy, 1, 1);
+      }
+      g.globalAlpha = 1;
+      // Gruppe wandert langsam (gegen Einbrennen)
+      const cx = W / 2 + Math.sin(t / 23000) * W * 0.25, cy = H * 0.62 + Math.sin(t / 31000) * H * 0.12;
+      sleepingCat(g, Math.round(cx), Math.round(cy), t);
+      clock.textContent = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      clock.style.left = cx * P + "px";
+      clock.style.top = (cy - 40) * P + "px";
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  function keyStop(e) { e.preventDefault(); e.stopPropagation(); end(); }
+  function end() {
+    if (!box) return;
+    cancelAnimationFrame(raf);
+    removeEventListener("keydown", keyStop, true);
+    box.remove();
+    box = null;
+    poke();
+  }
+  setInterval(() => {
+    const minutes = Number(settings.idle) || 0;
+    if (!minutes || box || document.visibilityState !== "visible") return;
+    if ($("#auth") && !$("#auth").hidden) return;   // auf der Anmeldeseite läuft schon die Katze
+    if (active !== null || editor || cellEdit) return;   // nicht mitten im Schreiben
+    if (Date.now() - lastInput >= minutes * 60e3) start();
+  }, 5e3);
+  return { start, end };
+})();
 
 // ---------- Werkzeugleiste und Tasten ----------
 function moveEraserCursor(e) {
@@ -5799,3 +6424,25 @@ try {
   if (before && before !== APP_VERSION) toast(`Snookpad wurde auf Version ${APP_VERSION} aktualisiert`);
   localStorage.setItem("snookpad-version", APP_VERSION);
 } catch {}
+
+// iPhone/iPad in Safari, noch nicht installiert: dezenter Hinweis, wie Snookpad offline verfügbar wird
+// (✕ blendet ihn für immer aus; sonst verschwindet er nach 10 Sekunden und kommt höchstens einmal pro Woche)
+(() => {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (!ios || installed || !location.protocol.startsWith("http")) return;
+  let last = 0;
+  try { last = Number(localStorage.getItem("snookpad-ioshint") || 0); } catch {}
+  if (last === -1 || Date.now() - last < 7 * 864e5) return;
+  const remember = (v) => { try { localStorage.setItem("snookpad-ioshint", String(v)); } catch {} };
+  setTimeout(() => {
+    const bar = el("div", ""), close = el("button", "✕", () => { remember(-1); bar.remove(); });
+    bar.className = "ioshint";
+    close.setAttribute("aria-label", "Hinweis schließen");
+    bar.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg><span>Für Offline-Nutzung: <b>Teilen</b> → <b>Zum Home-Bildschirm</b></span>`;
+    bar.append(close);
+    document.body.append(bar);
+    remember(Date.now());
+    setTimeout(() => { bar.classList.add("out"); setTimeout(() => bar.remove(), 500); }, 10e3);
+  }, 3e3);
+})();

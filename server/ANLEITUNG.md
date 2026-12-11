@@ -137,9 +137,11 @@ Das meiste davon geht auch in Snookpad unter **Einstellungen › Benutzer**.
 | Was | So geht's |
 |---|---|
 | App | Neue Dateien auf GitHub hochladen. Die Geräte aktualisieren sich selbst. |
-| Server | Neue `server/server.js` auf GitHub hochladen, dann in Dockhand den Stack **neu starten**. |
+| Server | Neue `server/server.js` auf GitHub hochladen. Der Server prüft alle 15 Minuten selbst, ob es eine neue Version gibt, und startet sich dann neu (dauert 2–3 Sekunden). Fehlerhafte Dateien werden nicht übernommen. Den Stand siehst du in Snookpad unter Einstellungen › Server. Sofort statt nach bis zu 15 Minuten: Stack in Dockhand neu starten. |
 
 Die Datenbank bleibt bei Updates erhalten (Volume `snookpad_data`).
+
+Automatische Updates abschalten oder den Abstand ändern: im Stack unter `environment` die Zeile `AUTO_UPDATE_MIN: "0"` (aus) bzw. z. B. `AUTO_UPDATE_MIN: "60"` ergänzen.
 
 ---
 

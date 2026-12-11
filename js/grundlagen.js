@@ -79,8 +79,10 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.35.1";
+const APP_VERSION = "0.36.1";
 const CHANGELOG = [
+  { v: "0.36.1", date: "11.12.2026", neu: ["Server aktualisiert sich selbst: neue server.js auf GitHub wird innerhalb von 15 Minuten übernommen (Admin › Server zeigt den Stand)"] },
+  { v: "0.36.0", date: "11.12.2026", neu: ["Neue Anmeldung: die Snookpad-Katze läuft durch die Jahreszeiten, Wechsel alle 10 Sekunden", "2FA wird schon bei der Registrierung eingerichtet (Pflicht)", "Grüner/roter Punkt zeigt, ob Server und Datenbank erreichbar sind (Antwortzeit beim Drüberfahren)", "Konto: Liste der angemeldeten Geräte, jedes einzeln abmelden", "Admin: Seite „Server“ mit Zustand, Backups und Anmeldeprotokoll", "Tabellen-Papier mit echten Zellen: Text-Werkzeug oder Klick ohne Werkzeug, Enter/Tab springen weiter", "Ruhemodus mit schlafender Katze nach einstellbarer Zeit (Einstellungen › Darstellung)", "iPhone/iPad: dezenter Hinweis zum Installieren auf dem Home-Bildschirm"] },
   { v: "0.35.1", date: "11.12.2026", besser: ["Ohne Anmeldung erscheint sofort die Anmeldung statt kurz die App", "Schnellerer erster Aufruf: nur noch eine Skript- und eine Stildatei"] },
   { v: "0.35.0", date: "11.12.2026", neu: ["Benutzerverwaltung als Tabelle: Status, Rolle, 2FA, Registrierung, letzte Aktivität, Speicher", "Filter (wartend, ohne 2FA, gesperrt, Admins) und Sortierung per Klick auf die Spalte"] },
   { v: "0.34.0", date: "11.12.2026", neu: ["Sicherung exportieren lädt bei Anmeldung alle Daten direkt aus der Datenbank"] },
@@ -176,7 +178,7 @@ const DEFAULT_LAYOUT = [
 ];
 // Fehlende Widgets (aus neueren Versionen) hinten anfügen
 const normalLayout = (list) => [...(list || []).filter((w) => WIDGETS[w.id]), ...DEFAULT_LAYOUT.filter((d) => !(list || []).some((w) => w.id === d.id))].map((w) => ({ ...w }));
-const DEFAULTS = { theme: "light", accent: "", tint: "lavender", radius: "m", uiFont: "system", density: "normal", paperTone: "auto", side: 262, finger: "auto", penSeen: false, shapeSnap: false, smooth: 0, paper: "blank", rim: false, showDate: true, dateFormat: "short",
+const DEFAULTS = { theme: "light", accent: "", tint: "lavender", radius: "m", uiFont: "system", density: "normal", paperTone: "auto", side: 262, finger: "auto", idle: 5, penSeen: false, shapeSnap: false, smooth: 0, paper: "blank", rim: false, showDate: true, dateFormat: "short",
   online: true, netInfo: true, lang: "de", keys: { ...DEFAULT_KEYS }, layout: normalLayout(), font: "Calibri", size: 18, backupDays: 0, lastBackup: 0, seen: "" };
 let settings = { ...DEFAULTS };
 let agenda = { events: [], grades: [], subjects: [] };   // Termine und Noten der Übersicht

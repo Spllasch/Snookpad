@@ -7,7 +7,7 @@ function hit(item, pt, r = 0) {
   if (item.rot && item.type === "text") pt = unrotate(item, pt);
   if (item.type === "sticker") return Math.abs(pt.x - item.x) < 40 + r && Math.abs(pt.y - item.y) < 40 + r;
   if (item.type === "shape") return hitShape(item, pt, r);
-  if (item.type === "pic") return pt.x >= item.x - r && pt.x <= item.x + item.w + r && pt.y >= item.y - r && pt.y <= item.y + item.h + r;
+  if (item.type === "pic" || item.type === "cell") return pt.x >= item.x - r && pt.x <= item.x + item.w + r && pt.y >= item.y - r && pt.y <= item.y + item.h + r;
   if (item.type === "diagram" || item.type === "image") return false;   // Radierer lässt Diagramme stehen
   if (item.type === "text") return pt.x >= item.x - r && pt.x <= item.x + boxWidth(item) + r && pt.y >= item.y - r && pt.y <= item.y + layout(item).h + r;
   const pts = poly(item);
@@ -23,7 +23,7 @@ function cut(item, pt) {
   const r = eraserR();
   if (!hit(item, pt, r)) return [item];
   if (item.rot && item.type === "text") pt = unrotate(item, pt);
-  if ($("#rubber").value === "all" || item.type === "sticker" || item.type === "cable" || item.type === "pic" || item.type === "shape" || item.straight || item.pts) return [];
+  if ($("#rubber").value === "all" || item.type === "sticker" || item.type === "cable" || item.type === "pic" || item.type === "cell" || item.type === "shape" || item.straight || item.pts) return [];
   if (item.type === "text") {
     const chars = new Set([-r, -r / 2, 0, r / 2, r].map((d) => charIndexAt(item, { x: pt.x + d, y: pt.y })));
     const text = [...item.text].map((c, i) => chars.has(i) && c !== " " && c !== "\n" ? " " : c).join("");

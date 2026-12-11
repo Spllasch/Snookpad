@@ -178,3 +178,25 @@ try {
   if (before && before !== APP_VERSION) toast(`Snookpad wurde auf Version ${APP_VERSION} aktualisiert`);
   localStorage.setItem("snookpad-version", APP_VERSION);
 } catch {}
+
+// iPhone/iPad in Safari, noch nicht installiert: dezenter Hinweis, wie Snookpad offline verfügbar wird
+// (✕ blendet ihn für immer aus; sonst verschwindet er nach 10 Sekunden und kommt höchstens einmal pro Woche)
+(() => {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (!ios || installed || !location.protocol.startsWith("http")) return;
+  let last = 0;
+  try { last = Number(localStorage.getItem("snookpad-ioshint") || 0); } catch {}
+  if (last === -1 || Date.now() - last < 7 * 864e5) return;
+  const remember = (v) => { try { localStorage.setItem("snookpad-ioshint", String(v)); } catch {} };
+  setTimeout(() => {
+    const bar = el("div", ""), close = el("button", "✕", () => { remember(-1); bar.remove(); });
+    bar.className = "ioshint";
+    close.setAttribute("aria-label", "Hinweis schließen");
+    bar.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg><span>Für Offline-Nutzung: <b>Teilen</b> → <b>Zum Home-Bildschirm</b></span>`;
+    bar.append(close);
+    document.body.append(bar);
+    remember(Date.now());
+    setTimeout(() => { bar.classList.add("out"); setTimeout(() => bar.remove(), 500); }, 10e3);
+  }, 3e3);
+})();

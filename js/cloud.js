@@ -37,7 +37,7 @@ function persistCloud() {
   store_.set("stateUpdated", cloud.stateUpdated);
 }
 // Übersicht ohne Notizbuch-Inhalte; Einstellungen, die nur dieses Gerät betreffen, bleiben hier
-const DEVICE_SETTINGS = ["penSeen", "finger"];
+const DEVICE_SETTINGS = ["penSeen", "finger", "idle"];
 function cloudSnapshot() {
   const data = snapshot(false);
   data.settings = Object.fromEntries(Object.entries(settings).filter(([key]) => !DEVICE_SETTINGS.includes(key)));
@@ -64,7 +64,14 @@ async function api(method, path, body) {
 // Nach dem Laden der Kopie: was nicht in der Warteschlange steht, gilt als schon auf dem Server
 function cloudStart() {
   if (!cloudOn()) return document.documentElement.classList.remove("locked", "boot");
+  document.querySelectorAll(".netdot").forEach((d) => (d.hidden = false));
+  if (!cloud.pinging) {   // Statuspunkt regelmäßig prüfen (nur einmal einrichten)
+    cloud.pinging = true;
+    setInterval(() => { if (document.visibilityState === "visible" && $("#auth")?.hidden !== false) ping(); }, 60e3);
+    addEventListener("online", ping); addEventListener("offline", ping);
+  }
   if (!cloud.token) return showLogin();
+  ping();
   allPages().forEach((p) => { if (!cloud.outbox.put[p.id]) cloud.sent.set(p.id, p.items); });
   cloud.stateJson = cloud.outbox.state ? null : JSON.stringify(cloudSnapshot());
   cloud.ready = true;
@@ -285,126 +292,183 @@ function sessionLost() {
   store_.del("token");
   showLogin("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an. Nicht gesendete Änderungen bleiben erhalten.");
 }
+// Anmeldeseite: Katze im Hintergrund, Karte mit Anmelden / Registrieren, 2FA ist Pflicht
+const authUI = { view: "", timer: null };
 function showLogin(notice = "") {
   let box = $("#auth");
-  if (!box) { box = el("div", ""); box.id = "auth"; document.body.append(box); }
+  if (!box) {
+    box = el("div", "");
+    box.id = "auth";
+    box.innerHTML = `<canvas class="a-scene"></canvas><div class="a-ui"><div class="lcard"><div class="lhead"><img alt=""><div><b>Snookpad</b><span class="lsub"><i></i><span class="a-season">Frühling</span></span></div><span class="ldot" title="Verbindung wird geprüft …"></span></div><div class="lview"></div></div></div><div class="a-over"><b>Autsch!</b><br><small>Leertaste oder tippen: neue Runde</small></div><div class="a-hud" hidden><span class="a-fish"></span><span class="a-score"></span><span class="a-hi"></span></div>`;
+    box.querySelector(".lhead img").src = document.querySelector(".brand .logo img")?.src || "bilder/logo.jpg";
+    document.body.append(box);
+  }
   box.hidden = false;
   document.documentElement.classList.add("locked");
   document.documentElement.classList.remove("boot");
-  const card = el("form", ""), logo = document.querySelector(".brand .logo img")?.cloneNode();
-  card.className = "acard";
-  const head = el("div", "");
-  head.className = "ahead";
-  if (logo) head.append(logo);
-  head.append(el("h1", "Snookpad"));
-  const msg = el("p", notice);
-  msg.className = "amsg";
-  const field = (label, type, name, attrs = {}) => {
-    const wrap = el("label", ""), input = el("input", "");
-    Object.assign(input, { type, name, required: true, ...attrs });
-    wrap.append(el("span", label), input);
-    return [wrap, input];
-  };
-  const button = (text) => { const b = el("button", text); b.type = "submit"; b.className = "primary"; return b; };
-  const busy = (form, on) => form.querySelectorAll("button, input").forEach((x) => (x.disabled = on));
-  const fail = (e) => { msg.textContent = e.offline ? "Server nicht erreichbar. Bitte Internetverbindung prüfen." : e.message; msg.className = "amsg error"; };
-
-  // Schritt 1: E-Mail und Passwort
-  const [mailRow, mail] = field("E-Mail", "email", "email", { autocomplete: "username", value: cloud.email || "" });
-  const [pwRow, pw] = field("Passwort", "password", "password", { autocomplete: "current-password" });
-  const toRegister = el("button", "Noch kein Konto? Registrieren", () => registerStep());
-  toRegister.type = "button";
-  toRegister.className = "alink plain";
-  card.append(head, msg, mailRow, pwRow, button("Anmelden"), toRegister);
-  card.onsubmit = async (e) => {
+  LoginScene.start(box);
+  clearInterval(authUI.timer);
+  authUI.timer = setInterval(ping, 15e3);
+  loginView(notice);
+  ping();
+}
+// Grüner Punkt: Server und Datenbank erreichbar; rot: nicht erreichbar (Antwortzeit beim Drüberfahren)
+async function ping() {
+  const t0 = performance.now();
+  let ok = false;
+  try { const r = await fetch(SERVER_URL + "/api/health", { cache: "no-store" }); ok = r.ok && (await r.json()).db !== false; } catch {}
+  const ms = Math.round(performance.now() - t0);
+  document.querySelectorAll(".ldot, .netdot").forEach((dot) => {
+    dot.classList.toggle("off", !ok);
+    dot.title = ok ? `Server und Datenbank verbunden · ${ms} ms` : "Keine Verbindung zu Server oder Datenbank";
+  });
+  if (!$("#auth")?.hidden) {
+    if (!ok && ["login", "register"].includes(authUI.view)) offlineView();
+    else if (ok && authUI.view === "offline") loginView();
+  }
+  return ok;
+}
+function authCard(name, ...children) {
+  authUI.view = name;
+  const view = $("#auth .lview"), form = el("form", "");
+  form.append(...children);
+  view.replaceChildren(form);
+  return form;
+}
+const authInput = (placeholder, type, attrs = {}) => { const i = el("input", ""); Object.assign(i, { placeholder, type, required: true, ...attrs }); return i; };
+const authMsg = (text = "") => { const m = el("p", text); m.className = "lmsg" + (text ? " info" : ""); return m; };
+const authButton = (text) => { const b = el("button", text); b.className = "lgo"; return b; };
+function authTabs(active) {
+  const tabs = el("div", "");
+  tabs.className = "ltabs";
+  [["Anmelden", "login"], ["Registrieren", "register"]].forEach(([text, key]) => {
+    const b = el("button", text, () => { if (key !== active) (key === "login" ? loginView : registerView)(); });
+    b.type = "button";
+    if (key === active) b.className = "on";
+    tabs.append(b);
+  });
+  return tabs;
+}
+function authFail(form, msg, e) {
+  msg.textContent = e.offline ? "Server nicht erreichbar." : e.message;
+  msg.className = "lmsg";
+  form.closest(".lcard").classList.remove("shake");
+  void form.offsetWidth;
+  form.closest(".lcard").classList.add("shake");
+}
+const authBusy = (form, on) => { form.querySelectorAll("button, input").forEach((x) => (x.disabled = on)); form.querySelector(".lgo")?.classList.toggle("busy", on); };
+function loginView(notice = "") {
+  const mail = authInput("E-Mail", "email", { autocomplete: "username", value: cloud.email || "" });
+  const pw = authInput("Passwort", "password", { autocomplete: "current-password" });
+  const msg = authMsg(notice);
+  const form = authCard("login", authTabs("login"), mail, pw, msg, authButton("Anmelden"));
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    busy(card, true);
+    authBusy(form, true);
     try {
       const r = await api("POST", "/api/login", { email: mail.value, password: pw.value });
-      codeStep(r, mail.value.trim().toLowerCase());
-    } catch (err) { fail(err); busy(card, false); }
+      codeView(r, mail.value.trim().toLowerCase());
+    } catch (err) { authBusy(form, false); authFail(form, msg, err); }
   };
-  box.replaceChildren(card);
   (cloud.email ? pw : mail).focus();
-
-  // Registrierung: das Konto wartet danach auf Freigabe durch einen Admin
-  function registerStep() {
-    const form = el("form", ""), info = el("p", "");
-    form.className = "acard";
-    info.className = "amsg";
-    const [rMailRow, rMail] = field("E-Mail", "email", "email", { autocomplete: "username" });
-    const [rPwRow, rPw] = field("Passwort (mindestens 10 Zeichen)", "password", "password", { autocomplete: "new-password", minLength: 10 });
-    const [rPw2Row, rPw2] = field("Passwort wiederholen", "password", "password2", { autocomplete: "new-password", minLength: 10 });
-    const back = el("button", "Zurück", () => showLogin());
-    back.type = "button";
-    const row = el("div", "");
-    row.className = "arow";
-    row.append(back, button("Registrieren"));
-    form.append(head, el("h2", "Konto anlegen"), el("p", "Nach der Registrierung muss dein Konto erst freigegeben werden. Danach kannst du dich anmelden und richtest die Zwei-Faktor-Anmeldung ein."), info, rMailRow, rPwRow, rPw2Row, row);
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      if (rPw.value !== rPw2.value) { info.textContent = "Die Passwörter stimmen nicht überein."; info.className = "amsg error"; return; }
-      busy(form, true);
-      try {
-        await api("POST", "/api/register", { email: rMail.value, password: rPw.value });
-        const done = el("div", "");
-        done.className = "acard";
-        const ok = el("button", "Zur Anmeldung", () => showLogin());
-        ok.className = "primary";
-        done.append(head, el("h2", "Registrierung eingegangen"), el("p", "Sobald dein Konto freigegeben ist, kannst du dich mit deiner E-Mail und deinem Passwort anmelden."), ok);
-        cloud.email = rMail.value.trim().toLowerCase();
-        box.replaceChildren(done);
-      } catch (err) { info.textContent = err.offline ? "Server nicht erreichbar." : err.message; info.className = "amsg error"; busy(form, false); }
-    };
-    box.replaceChildren(form);
-    rMail.focus();
+}
+function registerView() {
+  const mail = authInput("E-Mail", "email", { autocomplete: "username" });
+  const pw = authInput("Passwort (mind. 10 Zeichen)", "password", { autocomplete: "new-password", minLength: 10 });
+  const pw2 = authInput("Passwort wiederholen", "password", { autocomplete: "new-password", minLength: 10 });
+  const msg = authMsg();
+  const form = authCard("register", authTabs("register"), mail, pw, pw2, msg, authButton("Weiter"));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (pw.value !== pw2.value) return authFail(form, msg, new Error("Die Passwörter stimmen nicht überein."));
+    authBusy(form, true);
+    try {
+      const r = await api("POST", "/api/register", { email: mail.value, password: pw.value });
+      cloud.email = mail.value.trim().toLowerCase();
+      codeView({ ...r, step: "setup" }, cloud.email, true);   // 2FA ist Pflicht und wird sofort eingerichtet
+    } catch (err) { authBusy(form, false); authFail(form, msg, err); }
+  };
+  mail.focus();
+}
+// Code aus der Authenticator-App; beim ersten Mal mit QR-Code zum Einrichten
+function codeView(r, email, registering = false) {
+  const parts = [el("h2", r.step === "setup" ? "2FA einrichten" : "Code aus der Authenticator-App")];
+  if (r.step === "setup") {
+    const qr = QR.canvas(r.uri, 150);
+    qr.className = "lqr";
+    const hint = el("p", "Mit der Authenticator-App scannen · ");
+    hint.className = "lhint";
+    const link = el("a", "Auf diesem Gerät öffnen");
+    link.href = r.uri;
+    const key = el("button", "Schlüssel anzeigen", () => { key.replaceWith(el("code", r.secret.match(/.{1,4}/g).join(" "))); });
+    key.type = "button";
+    key.className = "llink";
+    hint.append(link, " · ", key);
+    parts.push(qr, hint);
   }
-
-  // Schritt 2: Code aus der Authenticator-App (beim ersten Mal vorher einrichten)
-  function codeStep(r, email) {
-    const form = el("form", "");
-    form.className = "acard";
-    const info = el("p", "");
-    info.className = "amsg";
-    form.append(head);
-    if (r.step === "setup") {
-      form.append(el("h2", "Zwei-Faktor-Anmeldung einrichten"),
-        el("p", "Scanne den QR-Code mit einer Authenticator-App, z. B. Google Authenticator, Microsoft Authenticator oder 2FAS. Danach den angezeigten 6-stelligen Code eingeben."));
-      const qr = QR.canvas(r.uri, 220);
-      qr.className = "aqr";
-      const key = el("code", r.secret.match(/.{1,4}/g).join(" "));
-      const link = el("a", "Auf diesem Gerät in der Authenticator-App öffnen");
-      link.href = r.uri;
-      link.className = "alink";
-      const keyRow = el("p", "Oder den Schlüssel von Hand eintragen: ");
-      keyRow.className = "akey";
-      keyRow.append(key);
-      form.append(qr, link, keyRow);
-    } else form.append(el("p", "Gib den aktuellen 6-stelligen Code aus deiner Authenticator-App ein."));
-    const [codeRow, code] = field("Code", "text", "code", { inputMode: "numeric", autocomplete: "one-time-code", pattern: "[0-9 ]{6,7}", maxLength: 7 });
-    const back = el("button", "Zurück", () => showLogin());
-    back.type = "button";
-    const row = el("div", "");
-    row.className = "arow";
-    row.append(back, button(r.step === "setup" ? "Einrichten und anmelden" : "Bestätigen"));
-    form.append(info, codeRow, row);
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      busy(form, true);
-      try {
-        const done = await api("POST", "/api/code", { ticket: r.ticket, code: code.value });
-        cloud.admin = !!done.admin;
-        store_.set("admin", cloud.admin);
-        await loggedIn(done.token, email);
-      } catch (err) { info.textContent = err.offline ? "Server nicht erreichbar." : err.message; info.className = "amsg error"; busy(form, false); code.select(); }
+  const boxes = el("div", "");
+  boxes.className = "lcode";
+  const inputs = Array.from({ length: 6 }, () => authInput("", "text", { inputMode: "numeric", maxLength: 1, autocomplete: "one-time-code", ariaLabel: "Ziffer" }));
+  boxes.append(...inputs);
+  const msg = authMsg();
+  const back = el("button", "Zurück", () => (registering ? registerView : loginView)());
+  back.type = "button";
+  back.className = "llink";
+  const form = authCard(r.step === "setup" ? "setup" : "code", ...parts, boxes, msg, back);
+  let sending = false;
+  const submit = async () => {
+    const code = inputs.map((i) => i.value).join("");
+    if (code.length < 6 || sending) return;
+    sending = true;
+    authBusy(form, true);
+    try {
+      const done = await api("POST", "/api/code", { ticket: r.ticket, code });
+      if (done.pending) return waitView();
+      cloud.admin = !!done.admin;
+      store_.set("admin", cloud.admin);
+      await LoginScene.leave();
+      await loggedIn(done.token, email);
+    } catch (err) {
+      authBusy(form, false);
+      authFail(form, msg, err);
+      inputs.forEach((i) => (i.value = ""));
+      inputs[0].focus();
+    } finally { sending = false; }
+  };
+  inputs.forEach((input, n) => {
+    input.oninput = () => {
+      const digits = input.value.replace(/\D/g, "");
+      if (digits.length > 1) { digits.slice(0, 6).split("").forEach((d, i) => (inputs[i].value = d)); inputs[Math.min(5, digits.length - 1)].focus(); }   // eingefügter oder automatisch ausgefüllter Code
+      else { input.value = digits; if (digits && inputs[n + 1]) inputs[n + 1].focus(); }
+      submit();
     };
-    box.replaceChildren(form);
-    code.focus();
-  }
+    input.onkeydown = (e) => { if (e.key === "Backspace" && !input.value && inputs[n - 1]) inputs[n - 1].focus(); };
+    input.maxLength = n === 0 ? 6 : 1;   // ins erste Feld darf der ganze Code eingefügt werden
+  });
+  form.onsubmit = (e) => { e.preventDefault(); submit(); };
+  inputs[0].focus();
+}
+function waitView() {
+  const ok = authButton("Zur Anmeldung");
+  ok.type = "button";
+  ok.onclick = () => loginView();
+  const info = el("p", "2FA ist eingerichtet. Sobald der Admin dein Konto freigibt, kannst du dich anmelden.");
+  info.className = "lhint";
+  authCard("wait", el("h2", "Wartet auf Freigabe"), info, ok);
+}
+function offlineView() {
+  const again = authButton("Nochmal versuchen");
+  again.type = "button";
+  again.onclick = () => ping();
+  const info = el("p", "Der Snookpad-Server ist gerade nicht erreichbar. Snookpad versucht es weiter.");
+  info.className = "lhint";
+  authCard("offline", el("h2", "Keine Verbindung"), info, again);
 }
 function hideLogin() {
   $("#auth")?.setAttribute("hidden", "");
   document.documentElement.classList.remove("locked", "boot");
+  LoginScene.stop();
+  clearInterval(authUI.timer);
 }
 // Nach erfolgreicher Anmeldung: Kopie im Browser mit dem Konto zusammenbringen
 async function loggedIn(token, email) {
@@ -506,12 +570,92 @@ function accountPane(add) {
     try { await api("POST", "/api/password", { old: oldPw.value, new: newPw.value }); pwMsg.textContent = "Passwort geändert. Andere Geräte wurden abgemeldet."; oldPw.value = newPw.value = ""; }
     catch (err) { pwMsg.textContent = err.message; }
   };
+  // Angemeldete Geräte: jedes einzeln abmelden
+  const devices = el("div", "");
+  devices.className = "devlist";
+  devices.append(el("small", "Lädt …"));
+  const loadDevices = async () => {
+    let list;
+    try { list = (await api("GET", "/api/sessions")).sessions; } catch (e) { devices.replaceChildren(el("small", e.offline ? "Server nicht erreichbar." : e.message)); return; }
+    devices.replaceChildren(...list.map((d) => {
+      const row = el("div", ""), text = el("div", "");
+      row.className = "dev";
+      const name = el("b", d.name);
+      if (d.current) { const me = el("span", "dieses Gerät"); me.className = "upill me"; name.append(me); }
+      text.append(name, el("small", `zuletzt aktiv ${new Date(d.used).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} · angemeldet seit ${new Date(d.created).toLocaleDateString("de-DE")}${d.ip ? " · " + d.ip : ""}`));
+      const btn = d.current ? el("button", "Abmelden", () => logout(false))
+        : el("button", "Abmelden", () => ask(`${d.name} abmelden? Dort muss man sich danach neu anmelden.`, [["Abmelden", async () => { try { await api("DELETE", "/api/sessions/" + d.id); loadDevices(); } catch (e) { toast(e.message); } }]]));
+      row.append(text, btn);
+      return row;
+    }));
+  };
+  loadDevices();
   add(setRow("Angemeldet als", cloud.email || "", el("span", "")),
+    setRow("Angemeldete Geräte", "Alle Geräte, auf denen dein Konto gerade angemeldet ist", el("span", "")), devices,
     setRow("Abgleich", `${status.textContent} · zuletzt: ${last}`, syncNow),
     setRow("Passwort ändern", "Meldet alle anderen Geräte ab", pwBox),
     setRow("Abmelden", "Entfernt die Kopie der Notizen aus diesem Browser", out),
     setRow("Überall abmelden", "Zum Beispiel, wenn ein Gerät verloren gegangen ist", outAll),
     setRow("Server", SERVER_URL, el("span", "")));
+}
+
+// ---------- Einstellungen: Server (nur Admin) – Zustand und Anmeldeprotokoll ----------
+async function serverPane(pane) {
+  const box = el("div", "");
+  box.className = "srvpane";
+  box.append(el("p", "Lädt …"));
+  pane.append(box);
+  let st, log;
+  try { [st, log] = await Promise.all([api("GET", "/api/admin/status"), api("GET", "/api/admin/log?limit=300")]); }
+  catch (e) { box.replaceChildren(el("p", e.offline ? "Server nicht erreichbar." : e.message)); return; }
+  const mb = (b) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + " MB";
+  const since = (t) => { const h = Math.floor((Date.now() - t) / 36e5); return h < 1 ? "unter 1 Stunde" : h < 48 ? `${h} Stunden` : `${Math.floor(h / 24)} Tagen`; };
+  const tile = (title, value, sub = "", warn = false) => { const t = el("div", ""); t.className = "stile" + (warn ? " warn" : ""); t.append(el("small", title), el("b", String(value)), el("span", sub)); return t; };
+  const backupAge = st.backups.lastTime ? Date.now() - st.backups.lastTime : Infinity;
+  const tiles = el("div", "");
+  tiles.className = "stiles";
+  tiles.append(
+    tile("Server", "Version " + st.version, `läuft seit ${since(st.started)} · Node ${st.node}`),
+    tile("Datenbank", mb(st.dbBytes), `${st.notebooks} Notizbücher`),
+    tile("Letztes Backup", st.backups.lastTime ? new Date(st.backups.lastTime).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "keins", `${st.backups.count} von ${st.backups.keep} aufbewahrt · ${mb(st.backups.bytes)}`, backupAge > 26 * 36e5),
+    tile("Benutzer", st.users.total, `${st.users.active} aktiv · ${st.users.pending} wartend · ${st.users.blocked} gesperrt`),
+    tile("Ohne 2FA", st.users.no2fa, "aktive Konten, die 2FA noch nicht eingerichtet haben", st.users.no2fa > 0),
+    tile("Angemeldete Geräte", st.devices, "über alle Konten"),
+    tile("Fehlversuche (24 h)", st.failed24h, "falsches Passwort oder falscher Code", st.failed24h >= 10),
+    st.updates ? tile("Automatische Updates", st.updates.on ? "an" : "aus", st.updates.on ? `alle ${st.updates.every} Min. · zuletzt: ${st.updates.lastCheck ? new Date(st.updates.lastCheck).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + ", " + st.updates.result : "noch nicht geprüft"}` : "SERVER_SOURCE fehlt", !st.updates.on || /fehlerhaft|nicht erreichbar/.test(st.updates.result)) : "");
+  // Anmeldeprotokoll mit Filter
+  const filter = { show: "all" };
+  const logBox = el("div", ""), bar = el("div", "");
+  bar.className = "seg";
+  const table = () => {
+    const rows = log.log.filter((r) => filter.show === "all" || (filter.show === "fail" ? !r.ok : r.ok));
+    const t = el("table", ""), head = el("tr", "");
+    t.className = "utable";
+    ["Zeit", "E-Mail", "Ergebnis", "Gerät", "IP"].forEach((h) => head.append(el("th", h)));
+    const thead = el("thead", ""), tbody = el("tbody", "");
+    thead.append(head);
+    rows.forEach((r) => {
+      const tr = el("tr", ""), res = el("span", r.event);
+      res.className = "upill " + (r.ok ? "ok" : "bad");
+      [el("span", new Date(r.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" })), el("span", r.email || "–"), res, el("span", r.device || "–"), el("span", r.ip || "–")]
+        .forEach((c) => { const td = el("td", ""); td.append(c); tr.append(td); });
+      tbody.append(tr);
+    });
+    if (!rows.length) { const tr = el("tr", ""), td = el("td", "Keine Einträge."); td.colSpan = 5; td.className = "uempty"; tr.append(td); tbody.append(tr); }
+    t.append(thead, tbody);
+    const wrap = el("div", "");
+    wrap.className = "uwrap";
+    wrap.append(t);
+    logBox.replaceChildren(wrap);
+    bar.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.k === filter.show));
+  };
+  [["Alle", "all"], ["Fehlgeschlagen", "fail"], ["Erfolgreich", "ok"]].forEach(([name, k]) => { const b = el("button", name, () => { filter.show = k; table(); }); b.dataset.k = k; bar.append(b); });
+  const reload = el("button", "Aktualisieren", () => renderSettings("Server"));
+  const head = el("div", "");
+  head.className = "loghead";
+  head.append(el("h3", "Anmeldeprotokoll"), bar, reload);
+  box.replaceChildren(tiles, head, el("small", `Die letzten ${log.log.length} Einträge · Einträge werden nach 90 Tagen gelöscht`), logBox);
+  table();
 }
 
 // ---------- Einstellungen: Benutzer (nur Admin) ----------
@@ -595,7 +739,7 @@ async function usersPane(pane) {
       tr.append(mail,
         cell(pill(label[u.status], u.status)),
         cell(el("span", u.admin ? "Admin" : "Benutzer")),
-        cell(u.status === "pending" ? el("span", "–") : u.tfa ? pill("✓ eingerichtet", "ok") : pill("✗ fehlt", "bad")),
+        cell(u.tfa ? pill("✓ eingerichtet", "ok") : u.status === "pending" ? el("span", "–") : pill("✗ fehlt", "bad")),
         cell(el("span", day(u.created))),
         cell(el("span", u.seen ? day(u.seen) : "noch nie")),
         cell(el("span", u.mb + " MB")),

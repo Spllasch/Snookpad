@@ -121,12 +121,13 @@ function renderSettings(tab) {
   const back = el("button", "← Zurück", closeSettings), title = el("h1", "Einstellungen");
   head.append(back, title);
   nav_.className = "snav";
-  (cloudOn() ? ["Konto", ...(cloud.admin ? ["Benutzer"] : []), ...TABS] : TABS).forEach((name) => { const b = el("button", name, () => renderSettings(name)); b.className = name === tab ? "active" : ""; nav_.append(b); });
+  (cloudOn() ? ["Konto", ...(cloud.admin ? ["Benutzer", "Server"] : []), ...TABS] : TABS).forEach((name) => { const b = el("button", name, () => renderSettings(name)); b.className = name === tab ? "active" : ""; nav_.append(b); });
   pane.className = "spane";
   pane.append(el("h2", tab));
   const add = (...rows) => pane.append(...rows);
   if (tab === "Konto") accountPane(add);
   if (tab === "Benutzer") usersPane(pane);
+  if (tab === "Server") serverPane(pane);
   if (tab === "Darstellung") {
     const presets = el("div", "");
     presets.className = "presets";
@@ -181,7 +182,8 @@ function renderSettings(tab) {
     add(setRow("Ecken", "Rundung von Knöpfen, Karten und Fenstern", seg("radius", [["Kantig", "s"], ["Normal", "m"], ["Rund", "l"]])),
       setRow("Schrift der Oberfläche", "Gilt für Menüs und Knöpfe, nicht für deine Notizen", choice("uiFont", Object.entries(UI_FONTS).map(([id, [label]]) => [label, id]))),
       setRow("Dichte", "Größe von Text und Knöpfen", seg("density", [["Kompakt", "compact"], ["Normal", "normal"], ["Groß", "large"]])),
-      setRow("Seitenleiste", "Breite der Seitenübersicht", seg("side", [["Schmal", 220], ["Normal", 262], ["Breit", 330]])));
+      setRow("Seitenleiste", "Breite der Seitenübersicht", seg("side", [["Schmal", 220], ["Normal", 262], ["Breit", 330]])),
+      setRow("Ruhemodus", "Bildschirmschoner mit schlafender Katze, wenn so lange nichts gedrückt wurde. Gilt nur für dieses Gerät.", (() => { const w = el("span", ""); w.className = "ctlrow"; w.append(seg("idle", [["Aus", 0], ["2 Min.", 2], ["5 Min.", 5], ["10 Min.", 10], ["30 Min.", 30]]), el("button", "Ansehen", () => Rest.start())); return w; })()));
     // Darstellung als Datei weitergeben, z. B. an Mitschüler
     const keys = ["theme", "tint", "accent", "radius", "uiFont", "density", "paperTone", "side"];
     const share = el("button", "Als Datei speichern", () => {

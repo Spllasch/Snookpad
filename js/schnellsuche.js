@@ -35,7 +35,7 @@ function paletteResults(q) {
         if (hit_(p.name)) out.push({ group: "Notizbücher", label: p.name, sub: `${b.name} › ${sec.name}`, color: sec.color || b.color, run: () => openAt(b, i, j) });
         if (!query || query.length < 2) return;
         p.items.forEach((it) => {
-          if (it.type !== "text" || !norm(it.text).includes(query)) return;
+          if ((it.type !== "text" && it.type !== "cell") || !norm(it.text).includes(query)) return;
           const at = norm(it.text).indexOf(query), snippet = it.text.slice(Math.max(0, at - 24), at + query.length + 36).replace(/\n/g, " ");
           const n = Math.floor(bounds(it)[0] / STEP);
           out.push({ group: "Text auf Seiten", label: "… " + snippet + " …", sub: `${p.name}, Seite ${n + 1} · ${b.name}`, color: sec.color || b.color, run: () => { openAt(b, i, j); goTo(i, j, n); } });

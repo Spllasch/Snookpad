@@ -18,7 +18,7 @@ function itemBox(i) {
   return [f.cx - hw, f.cy - hh, f.cx + hw, f.cy + hh];
 }
 // Objekte, die das Lasso erfassen kann (Papier, Post-its und Kabel nicht: Kabel folgen ihren Geräten)
-const selectable = (i) => !["paper", "note", "cable"].includes(i.type);
+const selectable = (i) => !["paper", "note", "cable", "cell"].includes(i.type);
 function selBox() {
   const boxes = selection.map(itemBox);
   return boxes.length ? [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))] : null;

@@ -19,6 +19,7 @@ function paint(item, from = 1) {
   if (item.type === "shape") return paintShape(item);
   if (item.type === "diagram" || item.type === "image") return paintDiagram(item);
   if (item.type === "pic") return paintPic(item);
+  if (item.type === "cell") return paintCell(item);
   if (item.type === "text") {
     const base = item.color || css("--sheetInk");
     ctx.save();
@@ -294,7 +295,7 @@ function bounds(item) {
   }
   if (item.type === "note") return [item.y, item.y + item.h];
   if (item.type === "sticker") return [item.y - 35, item.y + 52 + infoLines(item).length * 13];
-  if (item.type === "diagram" || item.type === "image" || item.type === "pic" || item.type === "shape") return [item.y, item.y + item.h];
+  if (item.type === "diagram" || item.type === "image" || item.type === "pic" || item.type === "shape" || item.type === "cell") return [item.y, item.y + item.h];
   const ys = item.points ? item.points.map((p) => p.y) : item.pts ? item.pts.map((p) => p.y) : [item.y, item.y + layout(item).h];
   const result = ys.reduce((r, y) => [Math.min(r[0], y), Math.max(r[1], y)], [Infinity, -Infinity]);
   if (item !== stroke && item !== curveDraft) cache.set(item, result);
@@ -425,6 +426,7 @@ function render() {
   if (tool === "shape" && shapeSel && page.items.includes(shapeSel)) drawShapeHandles(shapeSel);
   if (tool === "lasso") drawLasso();
   if (editor) placeEditor();   // Textfeld folgt Zoom und Scrollen
+  if (cellEdit) placeCell();
 }
 sheet.onscroll = () => { render(); markPage(); };
 

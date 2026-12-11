@@ -94,7 +94,7 @@ canvas.onpointerdown = (e) => {
   if (tool === "none") {   // kein Werkzeug: Blatt mit gedrückter Maus verschieben
     active = e.pointerId;
     canvas.setPointerCapture(active);
-    pan = { x: e.clientX, y: e.clientY, left: sheet.scrollLeft, top: sheet.scrollTop };
+    pan = { x: e.clientX, y: e.clientY, left: sheet.scrollLeft, top: sheet.scrollTop, at };
     canvas.style.cursor = "grabbing";
     return;
   }
@@ -127,6 +127,7 @@ canvas.onpointerdown = (e) => {
     if (curveDraft) page.items = [...page.items, curveDraft];
     return render();
   }
+  if (tool === "text" && cellAt(at)) return openCell(cellAt(at));   // Tabellenblatt: in die Zelle schreiben
   area = areaAt(at);
   if (!area && tool !== "eraser") return;
   if (tool === "text") return openEditor(at);
@@ -216,7 +217,13 @@ canvas.onpointermove = (e) => {
 
 canvas.onpointerup = canvas.onpointercancel = (e) => {
   if (e.pointerId !== active) return;
-  if (pan) { pan = null; active = null; canvas.style.cursor = tool === "none" ? "grab" : ""; return; }
+  if (pan) {
+    // ohne Werkzeug: kurzer Klick in eine Tabellenzelle öffnet sie zum Schreiben
+    const tap = Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < 6, cell = tap && cellAt(pan.at);
+    pan = null; active = null; canvas.style.cursor = tool === "none" ? "grab" : "";
+    if (cell) openCell(cell);
+    return;
+  }
   if (netDrag) { const d = netDrag; netDrag = null; active = null; return netUp(d, e); }
   if (shapeDrag) return shapeUp();
   if (lassoPath || selDrag) return lassoUp();

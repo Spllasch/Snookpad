@@ -205,3 +205,6 @@ dialog label { display:block; margin:6px 0; }
 .selbar { display:flex; align-items:center; gap:6px; }
 .selbar button:disabled { opacity:.45; cursor:default; }
 #lassoHint { opacity:.75; margin-left:4px; }
+/* Tabellenzelle beim Bearbeiten */
+.cellEdit { position:absolute; z-index:2; box-sizing:border-box; margin:0; border:2px solid var(--accent); border-radius:2px; background:var(--paper); color:var(--sheetInk); font-family:"Segoe UI", sans-serif; outline:none; box-shadow:0 4px 14px rgba(0,0,0,.18); }
+.cellEdit.head { font-weight:600; }

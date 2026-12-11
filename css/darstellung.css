@@ -28,3 +28,9 @@ html.d-large header.top { min-height:64px; }
 html.d-large #toolbar button[data-tool] { height:60px; min-width:74px; }
 html.d-large #toolbar button[data-tool] .ic { width:24px; height:24px; }
 .spane > h3 { margin:22px 0 2px; font-size:13px; letter-spacing:.05em; text-transform:uppercase; opacity:.6; }
+/* Ruhemodus */
+#rest { position:fixed; inset:0; z-index:200; cursor:none; animation:restin 1.2s ease both; }
+#rest canvas { width:100%; height:100%; image-rendering:pixelated; display:block; }
+.restclock { position:absolute; translate:-50% -100%; color:rgba(255,255,255,.88); font:300 clamp(48px, 9vw, 96px) "Segoe UI", sans-serif; letter-spacing:.02em; text-shadow:0 4px 30px rgba(0,0,0,.25); pointer-events:none; }
+@keyframes restin { from { opacity:0; } }
+.ctlrow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:flex-end; }

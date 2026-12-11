@@ -19,7 +19,13 @@ const SESSION_DAYS = Number(process.env.SESSION_DAYS || 365);   // wird bei jede
 const KEEP_BACKUPS = Number(process.env.KEEP_BACKUPS || 14);
 const MAX_BODY = 60 * 1024 * 1024;   // 60 MB je Anfrage (Bilder liegen in den Notizbüchern)
 const ISSUER = "Snookpad";
-const VERSION = "1.1.0";
+const VERSION = "1.3.0";
+const STARTED = Date.now();
+const LOG_DAYS = 90;   // Anmeldeprotokoll so lange aufheben
+// Automatische Updates: neue server.js von GitHub holen und neu starten (Docker startet den Container wieder)
+const SOURCE = process.env.SERVER_SOURCE || "";
+const UPDATE_MIN = Number(process.env.AUTO_UPDATE_MIN ?? 15);   // 0 = aus
+const updates = { on: !!SOURCE && UPDATE_MIN > 0, every: UPDATE_MIN, lastCheck: 0, result: "noch nicht geprüft" };
 const MAX_PENDING = 10;   // höchstens so viele Registrierungen warten gleichzeitig auf Freigabe
 
 fs.mkdirSync(path.join(DATA_DIR, "backups"), { recursive: true });
@@ -45,6 +51,11 @@ const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
 if (!cols.includes("status")) db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");   // active, pending, blocked
 if (!cols.includes("admin")) db.exec("ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0");
 if (!cols.includes("seen")) db.exec("ALTER TABLE users ADD COLUMN seen INTEGER");
+// Version 1.2: Geräteliste (IP der Sitzung) und Anmeldeprotokoll
+if (!db.prepare("PRAGMA table_info(sessions)").all().some((c) => c.name === "ip")) db.exec("ALTER TABLE sessions ADD COLUMN ip TEXT");
+db.exec(`CREATE TABLE IF NOT EXISTS logins (
+  id INTEGER PRIMARY KEY, time INTEGER NOT NULL, email TEXT, ok INTEGER NOT NULL, event TEXT NOT NULL, ip TEXT, device TEXT);
+  CREATE INDEX IF NOT EXISTS logins_time ON logins(time);`);
 const q = (sql) => db.prepare(sql);
 // Zeitstempel in Millisekunden, streng steigend (zwei Speichervorgänge in derselben Millisekunde bleiben unterscheidbar)
 let lastNow = 0;
@@ -102,13 +113,28 @@ function checkTotp(secret, code, notBefore = 0) {
   return 0;
 }
 
+// ---------- Geräte ----------
+// Lesbarer Name aus dem User-Agent, z. B. "Chrome auf Windows" oder "Safari auf iPhone"
+function deviceName(ua) {
+  ua = String(ua || "");
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && /Mobile/.test(ua)) ? "iPad" : /Android/.test(ua) ? "Android"
+    : /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : /Linux/.test(ua) ? "Linux" : "";
+  const br = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /OPR\//.test(ua) ? "Opera" : /Firefox|FxiOS/.test(ua) ? "Firefox"
+    : /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "";
+  return br && os ? `${br} auf ${os}` : br || os || "Unbekanntes Gerät";
+}
+// Anmeldeprotokoll: jeder Versuch mit Ergebnis
+function logEvent(req, email, ok, event) {
+  q("INSERT INTO logins (time, email, ok, event, ip, device) VALUES (?, ?, ?, ?, ?, ?)").run(Date.now(), String(email || "").slice(0, 120), ok ? 1 : 0, event, ipOf(req), deviceName(req.headers["user-agent"]));
+}
+
 // ---------- Sitzungen ----------
 // level 1: Passwort richtig, 2FA steht noch aus (10 Minuten gültig); level 2: vollständig angemeldet
 const tokenHash = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
-function newSession(userId, level, device) {
+function newSession(userId, level, req) {
   const token = crypto.randomBytes(32).toString("base64url"), t = now();
   const expires = level === 2 ? t + SESSION_DAYS * 864e5 : t + 10 * 60e3;
-  q("INSERT INTO sessions (hash, user_id, level, created, used, expires, device) VALUES (?, ?, ?, ?, ?, ?, ?)").run(tokenHash(token), userId, level, t, t, expires, String(device || "").slice(0, 120));
+  q("INSERT INTO sessions (hash, user_id, level, created, used, expires, device, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(tokenHash(token), userId, level, t, t, expires, String(req.headers["user-agent"] || "").slice(0, 300), ipOf(req));
   return token;
 }
 function sessionOf(req, level = 2) {
@@ -119,7 +145,7 @@ function sessionOf(req, level = 2) {
   const user = q("SELECT id, email, totp, totp_pending, totp_last, status, admin FROM users WHERE id = ?").get(s.user_id);
   if (!user || user.status !== "active") return null;   // gesperrte Konten verlieren sofort den Zugang
   if (level === 2 && Date.now() - s.used > 36e5) {   // höchstens einmal pro Stunde verlängern
-    q("UPDATE sessions SET used = ?, expires = ? WHERE hash = ?").run(Date.now(), Date.now() + SESSION_DAYS * 864e5, s.hash);
+    q("UPDATE sessions SET used = ?, expires = ?, ip = ? WHERE hash = ?").run(Date.now(), Date.now() + SESSION_DAYS * 864e5, ipOf(req), s.hash);
     q("UPDATE users SET seen = ? WHERE id = ?").run(Date.now(), user.id);
   }
   return { ...s, user };
@@ -178,19 +204,23 @@ const ipOf = (req) => String(req.headers["x-forwarded-for"] || req.socket.remote
 const ipKey = (req) => { const ip = ipOf(req); return /^(127\.|::1$|::ffff:127\.)/.test(ip) ? null : "ip:" + ip; };
 
 const routes = {
-  "GET /api/health": () => [200, { ok: true, version: VERSION }],
+  // Server und Datenbank erreichbar? (für den grünen/roten Punkt in Snookpad)
+  "GET /api/health": () => {
+    try { q("SELECT COUNT(*) AS n FROM users").get(); return [200, { ok: true, db: true, version: VERSION }]; }
+    catch (e) { console.error("Datenbank nicht erreichbar:", e.message); return [503, { ok: false, db: false, version: VERSION }]; }
+  },
 
   // Schritt 1: E-Mail und Passwort. Antwort: 2FA-Code nötig oder 2FA erst einrichten
   "POST /api/login": async (req, body) => {
     const email = String(body.email || "").trim().toLowerCase(), key = "login:" + ipOf(req) + ":" + email;
     const ipk = ipKey(req);
-    if (blocked(key) || (ipk && blocked(ipk))) return [429, { error: "Zu viele Versuche. Bitte 15 Minuten warten." }];
+    if (blocked(key) || (ipk && blocked(ipk))) { logEvent(req, email, false, "Zu viele Versuche"); return [429, { error: "Zu viele Versuche. Bitte 15 Minuten warten." }]; }
     const user = q("SELECT * FROM users WHERE email = ?").get(email);
     const ok = checkPassword(String(body.password || ""), user ? user.pw : DUMMY_HASH);
-    if (!user || !ok) { fail(key); if (ipk) fail(ipk); return [401, { error: "E-Mail oder Passwort falsch." }]; }
-    if (user.status === "pending") return [403, { error: "Dein Konto wartet noch auf Freigabe. Bitte später erneut versuchen." }];
-    if (user.status === "blocked") return [403, { error: "Dieses Konto ist gesperrt." }];
-    const ticket = newSession(user.id, 1, req.headers["user-agent"]);
+    if (!user || !ok) { fail(key); if (ipk) fail(ipk); logEvent(req, email, false, user ? "Passwort falsch" : "Unbekannte E-Mail"); return [401, { error: "E-Mail oder Passwort falsch." }]; }
+    if (user.status === "pending") { logEvent(req, email, false, "Wartet auf Freigabe"); return [403, { error: "Dein Konto wartet noch auf Freigabe. Bitte später erneut versuchen." }]; }
+    if (user.status === "blocked") { logEvent(req, email, false, "Konto gesperrt"); return [403, { error: "Dieses Konto ist gesperrt." }]; }
+    const ticket = newSession(user.id, 1, req);
     if (user.totp) return [200, { step: "code", ticket }];
     const secret = base32(crypto.randomBytes(20));
     q("UPDATE users SET totp_pending = ? WHERE id = ?").run(secret, user.id);
@@ -201,15 +231,19 @@ const routes = {
     const token = String(body.ticket || ""), s = q("SELECT * FROM sessions WHERE hash = ?").get(tokenHash(token));
     if (!s || s.level !== 1 || s.expires < Date.now()) return [401, { error: "Anmeldung abgelaufen. Bitte neu anmelden." }];
     const user = q("SELECT * FROM users WHERE id = ?").get(s.user_id), key = "code:" + user?.id;
-    if (!user || user.status !== "active") return [403, { error: "Dieses Konto ist nicht freigegeben." }];
+    // Neu registriert: 2FA wird schon jetzt eingerichtet, angemeldet wird erst nach der Freigabe
+    const setupOnly = user?.status === "pending" && !user.totp;
+    if (!user || (user.status !== "active" && !setupOnly)) return [403, { error: "Dieses Konto ist nicht freigegeben." }];
     if (blocked(key)) return [429, { error: "Zu viele falsche Codes. Bitte 15 Minuten warten." }];
     const secret = user.totp || user.totp_pending;
     const step = secret && checkTotp(secret, body.code, user.totp_last);
-    if (!step) { fail(key); return [401, { error: "Code falsch. Bitte den aktuellen Code aus der App eingeben." }]; }
+    if (!step) { fail(key); logEvent(req, user.email, false, "2FA-Code falsch"); return [401, { error: "Code falsch. Bitte den aktuellen Code aus der App eingeben." }]; }
     q("UPDATE users SET totp = ?, totp_pending = NULL, totp_last = ? WHERE id = ?").run(secret, step, user.id);
     q("DELETE FROM sessions WHERE hash = ?").run(s.hash);
+    if (setupOnly) { logEvent(req, user.email, true, "2FA eingerichtet, wartet auf Freigabe"); return [200, { pending: true }]; }
     q("UPDATE users SET seen = ? WHERE id = ?").run(Date.now(), user.id);
-    return [200, { token: newSession(user.id, 2, req.headers["user-agent"]), email: user.email, admin: !!user.admin }];
+    logEvent(req, user.email, true, "Angemeldet");
+    return [200, { token: newSession(user.id, 2, req), email: user.email, admin: !!user.admin }];
   },
   // Registrierung: Konto entsteht gesperrt und wird erst von einem Admin freigegeben
   "POST /api/register": async (req, body) => {
@@ -220,9 +254,12 @@ const routes = {
     fail("register"); fail("register:" + email);
     if (q("SELECT 1 FROM users WHERE email = ?").get(email)) return [409, { error: "Für diese E-Mail gibt es schon ein Konto." }];
     if (q("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'").get().n >= MAX_PENDING) return [503, { error: "Zurzeit sind keine Registrierungen möglich. Bitte später erneut versuchen." }];
-    q("INSERT INTO users (email, pw, created, status) VALUES (?, ?, ?, 'pending')").run(email, hashPassword(password), Date.now());
+    const secret = base32(crypto.randomBytes(20));
+    const id = q("INSERT INTO users (email, pw, created, status, totp_pending) VALUES (?, ?, ?, 'pending', ?)").run(email, hashPassword(password), Date.now(), secret).lastInsertRowid;
     console.log("Neue Registrierung wartet auf Freigabe:", email);
-    return [200, { ok: true }];
+    logEvent(req, email, true, "Registriert");
+    // Pflicht: direkt danach 2FA einrichten (mit diesem Ticket, 10 Minuten gültig)
+    return [200, { ok: true, ticket: newSession(Number(id), 1, req), secret, uri: otpauth(email, secret) }];
   },
   // Admin: Benutzer verwalten
   "GET /api/admin/users": (req, body, s) => {
@@ -251,6 +288,43 @@ const routes = {
       case "delete": q("DELETE FROM users WHERE id = ?").run(user.id); return [200, { ok: true }];
     }
     return [400, { error: "Unbekannte Aktion." }];
+  },
+  // Angemeldete Geräte des eigenen Kontos
+  "GET /api/sessions": (req, body, s) => {
+    const rows = q("SELECT hash, created, used, device, ip FROM sessions WHERE user_id = ? AND level = 2 AND expires > ? ORDER BY used DESC").all(s.user.id, Date.now());
+    return [200, { sessions: rows.map((r) => ({ id: r.hash.slice(0, 16), name: deviceName(r.device), created: r.created, used: r.used, ip: r.ip || "", current: r.hash === s.hash })) }];
+  },
+  "DELETE /api/sessions/:id": (req, body, s, url, id) => {
+    const r = q("DELETE FROM sessions WHERE user_id = ? AND substr(hash, 1, 16) = ? AND level = 2").run(s.user.id, id);
+    return r.changes ? [200, { ok: true, self: s.hash.startsWith(id) }] : [404, { error: "Gerät nicht gefunden." }];
+  },
+  // Admin: Zustand des Servers
+  "GET /api/admin/status": (req, body, s) => {
+    if (!s.user.admin) return [403, { error: "Nur für Admins." }];
+    const file = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
+    const dbFile = path.join(DATA_DIR, "snookpad.db"), dir = path.join(DATA_DIR, "backups");
+    const backups = fs.readdirSync(dir).filter((f) => f.endsWith(".db")).sort();
+    const lastB = backups.at(-1), count = (sql, ...a) => q(sql).get(...a).n;
+    return [200, {
+      version: VERSION, node: process.version, started: STARTED, time: Date.now(),
+      dbBytes: file(dbFile) + file(dbFile + "-wal"),
+      backups: { count: backups.length, keep: KEEP_BACKUPS, last: lastB || null, lastTime: lastB ? fs.statSync(path.join(dir, lastB)).mtimeMs : null, bytes: lastB ? file(path.join(dir, lastB)) : 0 },
+      users: {
+        total: count("SELECT COUNT(*) AS n FROM users"), active: count("SELECT COUNT(*) AS n FROM users WHERE status = 'active'"),
+        pending: count("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"), blocked: count("SELECT COUNT(*) AS n FROM users WHERE status = 'blocked'"),
+        admins: count("SELECT COUNT(*) AS n FROM users WHERE admin = 1"), no2fa: count("SELECT COUNT(*) AS n FROM users WHERE totp IS NULL AND status != 'pending'"),
+      },
+      devices: count("SELECT COUNT(*) AS n FROM sessions WHERE level = 2 AND expires > ?", Date.now()),
+      notebooks: count("SELECT COUNT(*) AS n FROM notebooks WHERE deleted = 0"),
+      failed24h: count("SELECT COUNT(*) AS n FROM logins WHERE ok = 0 AND time > ?", Date.now() - 864e5),
+      updates,
+    }];
+  },
+  // Admin: Anmeldeprotokoll (neueste zuerst)
+  "GET /api/admin/log": (req, body, s, url) => {
+    if (!s.user.admin) return [403, { error: "Nur für Admins." }];
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 200)));
+    return [200, { log: q("SELECT time, email, ok, event, ip, device FROM logins ORDER BY time DESC, id DESC LIMIT ?").all(limit).map((r) => ({ ...r, ok: !!r.ok })) }];
   },
   "GET /api/me": (req, body, s) => [200, { email: s.user.email, admin: !!s.user.admin, sessions: q("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND level = 2").get(s.user.id).n, time: now() }],
   "POST /api/logout": (req, body, s) => { q("DELETE FROM sessions WHERE hash = ?").run(s.hash); return [200, { ok: true }]; },
@@ -304,8 +378,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") return send(res, 204, undefined, req);
     const url = new URL(req.url, "http://x");
     let key = req.method + " " + url.pathname, id = null;
-    const m = url.pathname.match(/^\/api\/notebooks\/([\w.-]{1,80})$/);
-    if (m) { key = req.method + " /api/notebooks/:id"; id = m[1]; }
+    const m = url.pathname.match(/^\/api\/(notebooks|sessions)\/([\w.-]{1,80})$/);
+    if (m) { key = `${req.method} /api/${m[1]}/:id`; id = m[2]; }
     const route = routes[key];
     if (!route) return send(res, 404, { error: "Nicht gefunden." }, req);
     let session = null;
@@ -333,7 +407,37 @@ function backup() {
     console.log("Sicherung erstellt:", file);
   } catch (e) { console.error("Sicherung fehlgeschlagen:", e.message); }
 }
-function cleanup() { q("DELETE FROM sessions WHERE expires < ?").run(Date.now()); }
+function cleanup() {
+  q("DELETE FROM sessions WHERE expires < ?").run(Date.now());
+  q("DELETE FROM logins WHERE time < ?").run(Date.now() - LOG_DAYS * 864e5);
+}
+
+// ---------- Automatische Updates ----------
+// Alle UPDATE_MIN Minuten: liegt auf GitHub eine andere server.js? Dann prüfen, ersetzen und neu starten.
+// Eine fehlerhafte Datei wird nicht übernommen; die laufende Version bleibt.
+async function checkUpdate() {
+  updates.lastCheck = Date.now();
+  try {
+    const res = await fetch(SOURCE, { cache: "no-store", signal: AbortSignal.timeout(20e3) });
+    if (!res.ok) { updates.result = "GitHub antwortet mit " + res.status; return; }
+    const code = await res.text(), sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
+    if (sha(code) === sha(fs.readFileSync(__filename, "utf8"))) { updates.result = "aktuell"; return; }
+    const tmp = path.join(path.dirname(__filename), "server.update.js");
+    fs.writeFileSync(tmp, code);
+    const check = require("node:child_process").spawnSync(process.execPath, ["--check", tmp], { encoding: "utf8" });
+    if (check.status !== 0 || !/const VERSION = "/.test(code)) {
+      fs.rmSync(tmp, { force: true });
+      updates.result = "neue Version fehlerhaft, nicht übernommen";
+      console.error("Update übersprungen, Datei fehlerhaft:", (check.stderr || "").split("\n")[0]);
+      return;
+    }
+    fs.renameSync(tmp, __filename);
+    const next = (code.match(/const VERSION = "([^"]+)"/) || [])[1] || "?";
+    console.log(`Update ${VERSION} → ${next}: starte neu …`);
+    server.close(() => process.exit(0));        // laufende Anfragen noch fertig beantworten
+    setTimeout(() => process.exit(0), 8e3).unref();
+  } catch (e) { updates.result = "GitHub nicht erreichbar"; console.error("Update-Prüfung fehlgeschlagen:", e.message); }
+}
 
 // ---------- Befehle für den Betreiber ----------
 function cli(args) {
@@ -397,4 +501,9 @@ if (process.argv.length > 2) {
   backup(); cleanup();
   setInterval(() => { backup(); cleanup(); }, 60 * 60e3).unref();
   server.listen(PORT, () => console.log(`Snookpad-Server ${VERSION} läuft auf Port ${PORT}. Erlaubte Seiten: ${ORIGINS.join(", ")}`));
+  if (updates.on) {
+    console.log(`Automatische Updates: alle ${UPDATE_MIN} Minuten von ${SOURCE}`);
+    setTimeout(checkUpdate, Math.min(60e3, UPDATE_MIN * 60e3)).unref();
+    setInterval(checkUpdate, UPDATE_MIN * 60e3).unref();
+  }
 }
