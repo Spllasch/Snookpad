@@ -1,56 +1,19 @@
 // Service Worker: Snookpad offline verfügbar machen
 // Diese Datei wird beim Bauen erzeugt (Version und Dateiliste trägt build.py ein).
-const VERSION = "0.35.0";
+const VERSION = "0.35.1";
 const APP = "snookpad-" + VERSION, EXTRA = "snookpad-extra";
 const FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
+  "app.css",
+  "app.js",
   "bilder/favicon.png",
   "bilder/icon-180.png",
   "bilder/icon-192.png",
   "bilder/icon-512.png",
   "bilder/icon-maskable-512.png",
-  "bilder/logo.jpg",
-  "css/darstellung.css",
-  "css/grundlayout.css",
-  "css/handy.css",
-  "css/konto.css",
-  "css/netzplan.css",
-  "css/noten.css",
-  "css/oberflaeche.css",
-  "css/schnellsuche.css",
-  "css/uebersicht.css",
-  "js/auswahl.js",
-  "js/autokorrektur.js",
-  "js/cloud.js",
-  "js/einfuegen.js",
-  "js/eingabe.js",
-  "js/einstellungen-speichern.js",
-  "js/einstellungsseite.js",
-  "js/export.js",
-  "js/farben.js",
-  "js/formen.js",
-  "js/grundlagen.js",
-  "js/import.js",
-  "js/konfig.js",
-  "js/netzplan.js",
-  "js/noten.js",
-  "js/papierkorb.js",
-  "js/qrcode.js",
-  "js/radierer-loeschen.js",
-  "js/schnellsuche.js",
-  "js/schreibansicht.js",
-  "js/schreibflaeche.js",
-  "js/seiten.js",
-  "js/start.js",
-  "js/startseite.js",
-  "js/sticker-diagramme.js",
-  "js/tastenkuerzel.js",
-  "js/text.js",
-  "js/uebersicht-widgets.js",
-  "js/uebersicht.js",
-  "js/zeichnen.js"
+  "bilder/logo.jpg"
 ];
 
 // Installieren: alle Dateien der App vorab speichern

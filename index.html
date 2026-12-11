@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snookpad</title>
+<!-- Ohne Anmeldung: App gar nicht erst zeigen, sondern gleich auf die Anmeldung warten -->
+<script>try { if (!localStorage.getItem("snookpad-token")) document.documentElement.classList.add("locked", "boot"); } catch (e) {}</script>
 <link rel="icon" href="bilder/favicon.png">
 <!-- PWA: nur im Projektordner auf einem Webserver, nicht in der Einzeldatei -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,15 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Snookpad">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- /PWA -->
-<link rel="stylesheet" href="css/grundlayout.css">
-<link rel="stylesheet" href="css/oberflaeche.css">
-<link rel="stylesheet" href="css/uebersicht.css">
-<link rel="stylesheet" href="css/noten.css">
-<link rel="stylesheet" href="css/netzplan.css">
-<link rel="stylesheet" href="css/schnellsuche.css">
-<link rel="stylesheet" href="css/darstellung.css">
-<link rel="stylesheet" href="css/konto.css">
-<link rel="stylesheet" href="css/handy.css">
+<link rel="stylesheet" href="app.css">
 
 </head>
 <body>
@@ -119,35 +113,6 @@
 <div id="settings" hidden></div>
 <dialog id="pick"></dialog>
 <div id="rich" hidden></div>
-<script src="js/konfig.js"></script>
-<script src="js/grundlagen.js"></script>
-<script src="js/einstellungen-speichern.js"></script>
-<script src="js/zeichnen.js"></script>
-<script src="js/seiten.js"></script>
-<script src="js/text.js"></script>
-<script src="js/radierer-loeschen.js"></script>
-<script src="js/sticker-diagramme.js"></script>
-<script src="js/farben.js"></script>
-<script src="js/autokorrektur.js"></script>
-<script src="js/tastenkuerzel.js"></script>
-<script src="js/einstellungsseite.js"></script>
-<script src="js/uebersicht.js"></script>
-<script src="js/noten.js"></script>
-<script src="js/uebersicht-widgets.js"></script>
-<script src="js/netzplan.js"></script>
-<script src="js/schnellsuche.js"></script>
-<script src="js/einfuegen.js"></script>
-<script src="js/papierkorb.js"></script>
-<script src="js/export.js"></script>
-<script src="js/import.js"></script>
-<script src="js/schreibflaeche.js"></script>
-<script src="js/formen.js"></script>
-<script src="js/auswahl.js"></script>
-<script src="js/eingabe.js"></script>
-<script src="js/startseite.js"></script>
-<script src="js/schreibansicht.js"></script>
-<script src="js/qrcode.js"></script>
-<script src="js/cloud.js"></script>
-<script src="js/start.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

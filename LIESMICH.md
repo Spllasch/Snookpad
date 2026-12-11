@@ -23,6 +23,7 @@
 - `index.html` – Grundgerüst, lädt CSS und JS in fester Reihenfolge
 - `css/` – Aussehen, nach Bereichen; die Reihenfolge steht in `index.html`
 - `js/` – Programmlogik, nach Bereichen; die Reihenfolge steht in `index.html`
+- `app.js`, `app.css` – nur in der GitHub-Fassung: alle Dateien aus `js/` bzw. `css/` zusammengefügt, damit die Seite schneller lädt. Die Seite benutzt diese beiden; `js/` und `css/` liegen zum Nachlesen dabei.
 - `bilder/` – Logo, Favicon und App-Symbole
 - `manifest.webmanifest` – Name, Symbol und Farben der installierten App
 - `sw.js` – sorgt dafür, dass die App offline läuft (wird automatisch erzeugt)

@@ -63,7 +63,7 @@ async function api(method, path, body) {
 // ---------- Start, Warteschlange, Senden ----------
 // Nach dem Laden der Kopie: was nicht in der Warteschlange steht, gilt als schon auf dem Server
 function cloudStart() {
-  if (!cloudOn()) return;
+  if (!cloudOn()) return document.documentElement.classList.remove("locked", "boot");
   if (!cloud.token) return showLogin();
   allPages().forEach((p) => { if (!cloud.outbox.put[p.id]) cloud.sent.set(p.id, p.items); });
   cloud.stateJson = cloud.outbox.state ? null : JSON.stringify(cloudSnapshot());
@@ -290,6 +290,7 @@ function showLogin(notice = "") {
   if (!box) { box = el("div", ""); box.id = "auth"; document.body.append(box); }
   box.hidden = false;
   document.documentElement.classList.add("locked");
+  document.documentElement.classList.remove("boot");
   const card = el("form", ""), logo = document.querySelector(".brand .logo img")?.cloneNode();
   card.className = "acard";
   const head = el("div", "");
@@ -403,7 +404,7 @@ function showLogin(notice = "") {
 }
 function hideLogin() {
   $("#auth")?.setAttribute("hidden", "");
-  document.documentElement.classList.remove("locked");
+  document.documentElement.classList.remove("locked", "boot");
 }
 // Nach erfolgreicher Anmeldung: Kopie im Browser mit dem Konto zusammenbringen
 async function loggedIn(token, email) {

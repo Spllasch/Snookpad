@@ -1,5 +1,8 @@
 /* Anmeldung und Konto (nur mit Snookpad-Server) */
 html.locked body > :not(#auth):not(dialog) { visibility:hidden; }
+/* Ladeanzeige, bis die Anmeldung erscheint */
+html.boot body::after { content:""; position:fixed; inset:0; margin:auto; width:34px; height:34px; border-radius:50%; border:3px solid var(--edge); border-top-color:var(--accent); animation:bootspin .8s linear infinite; }
+@keyframes bootspin { to { transform:rotate(360deg); } }
 #auth { position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:20px; overflow:auto; background:var(--desk); }
 #auth[hidden] { display:none; }
 .acard { box-sizing:border-box; width:min(400px, 100%); display:flex; flex-direction:column; gap:12px; padding:28px 26px; border-radius:18px; background:var(--paper); color:var(--ink); box-shadow:0 18px 48px rgba(20,15,60,.16); }
