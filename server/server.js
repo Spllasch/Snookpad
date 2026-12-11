@@ -19,7 +19,7 @@ const SESSION_DAYS = Number(process.env.SESSION_DAYS || 365);   // wird bei jede
 const KEEP_BACKUPS = Number(process.env.KEEP_BACKUPS || 14);
 const MAX_BODY = 60 * 1024 * 1024;   // 60 MB je Anfrage (Bilder liegen in den Notizbüchern)
 const ISSUER = "Snookpad";
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const STARTED = Date.now();
 const LOG_DAYS = 90;   // Anmeldeprotokoll so lange aufheben
 // Automatische Updates: neue server.js von GitHub holen und neu starten (Docker startet den Container wieder)
@@ -125,7 +125,10 @@ function deviceName(ua) {
 }
 // Anmeldeprotokoll: jeder Versuch mit Ergebnis
 function logEvent(req, email, ok, event) {
-  q("INSERT INTO logins (time, email, ok, event, ip, device) VALUES (?, ?, ?, ?, ?, ?)").run(Date.now(), String(email || "").slice(0, 120), ok ? 1 : 0, event, ipOf(req), deviceName(req.headers["user-agent"]));
+  const ip = ipOf(req), device = deviceName(req.headers["user-agent"]);
+  q("INSERT INTO logins (time, email, ok, event, ip, device) VALUES (?, ?, ?, ?, ?, ?)").run(Date.now(), String(email || "").slice(0, 120), ok ? 1 : 0, event, ip, device);
+  // auch im Container-Log (Dockhand › Logs), z. B. „✓ Angemeldet: lena@schule.de · Safari auf iPhone · 100.64.0.3“
+  console.log(`${new Date().toLocaleString("de-DE")}  ${ok ? "✓" : "✗"} ${event}: ${email || "?"} · ${device} · ${ip}`);
 }
 
 // ---------- Sitzungen ----------
@@ -256,7 +259,6 @@ const routes = {
     if (q("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'").get().n >= MAX_PENDING) return [503, { error: "Zurzeit sind keine Registrierungen möglich. Bitte später erneut versuchen." }];
     const secret = base32(crypto.randomBytes(20));
     const id = q("INSERT INTO users (email, pw, created, status, totp_pending) VALUES (?, ?, ?, 'pending', ?)").run(email, hashPassword(password), Date.now(), secret).lastInsertRowid;
-    console.log("Neue Registrierung wartet auf Freigabe:", email);
     logEvent(req, email, true, "Registriert");
     // Pflicht: direkt danach 2FA einrichten (mit diesem Ticket, 10 Minuten gültig)
     return [200, { ok: true, ticket: newSession(Number(id), 1, req), secret, uri: otpauth(email, secret) }];

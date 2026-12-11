@@ -22,20 +22,23 @@ const col = (s, key) => mix(SEASONS[s.i][key], SEASONS[s.n][key], s.f);
 /* ================= Zeichenfläche: niedrige Auflösung, groß skaliert = Pixel-Look ================= */
 let root = null, cv = null, out = null, running = false;
 const low = document.createElement("canvas"), g = low.getContext("2d");
-const fgC = document.createElement("canvas"), f = fgC.getContext("2d");
+const fgC = document.createElement("canvas");
+let f = fgC.getContext("2d");
+// Hindernisse auf eigener Ebene, damit sie einen dunklen Rand bekommen und sich vom Hintergrund abheben
+const obC = document.createElement("canvas"), ob = obC.getContext("2d"), siC = document.createElement("canvas"), si = siC.getContext("2d");
 let W, H, P, ground;
 function size() {
   P = 3;
   W = Math.ceil(innerWidth / P); H = Math.ceil(innerHeight / P);
-  low.width = fgC.width = W; low.height = fgC.height = H;
+  low.width = fgC.width = obC.width = siC.width = W; low.height = fgC.height = obC.height = siC.height = H;
   cv.width = W * P; cv.height = H * P; out.imageSmoothingEnabled = false;
   ground = Math.round(H * .8); cat.x = Math.max(22, Math.round(W * .14));
 }
 
 /* ================= Welt ================= */
-let idle = 0, t = 0, dist = 0, speed = 1.5, mode = "auto", over = false, exit = 0, score = 0, hi = 0, fish = 0, spawnIn = 60, decoIn = 0;
+let idle = 0, t = 0, dist = 0, speed = 1.5, mode = "auto", over = false, exit = 0, score = 0, hi = 0, spawnIn = 60, decoIn = 0;
 const cat = { x: 0, y: 0, vy: 0, land: 0 };
-let obs = [], items = [], deco = [], parts = [], trees = [];
+let bumps = 0, obs = [], deco = [], parts = [], trees = [];
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 function hills(base, amp, len, off, color) {
@@ -125,8 +128,7 @@ const BOX = { w: 10, h: 9, d: (x) => { f.fillStyle = "#c69a63"; f.fillRect(x, gr
 function spawn() {
   const s0 = season(), s = { i: s0.f > .5 ? s0.n : s0.i }, k = Math.random() < .3 ? BOX : OBST[s.i][0];
   obs.push({ x: W + 10, ...k });
-  if (Math.random() < .5) items.push({ x: W + 10 + rnd(40, 60), y: ground - rnd(18, 28) });
-  spawnIn = rnd(70, 140) - Math.min(25, score / 80);
+  spawnIn = Math.max(72, rnd(80, 150) - Math.min(15, score / 120));
 }
 function spawnDeco() {   // Bäume und Kleinigkeiten am Rand, passend zur Jahreszeit
   const s0 = season(), s = { i: s0.f > .3 ? s0.n : s0.i };
@@ -161,43 +163,41 @@ function particles(s) {   // Blüten, Pollen, Blätter oder Schnee
     else { f.fillStyle = "#fff"; f.fillRect(x, y, 1, 1); }
   }
 }
-function fishDraw(x, y) {
-  x = Math.round(x); y = Math.round(y + Math.sin(t * .08 + x) * 1.5);
-  f.fillStyle = "#5aa1c8"; f.fillRect(x - 3, y - 1, 6, 3); f.fillRect(x - 2, y - 2, 4, 5); f.fillRect(x - 6, y - 2, 2, 1); f.fillRect(x - 5, y - 1, 2, 3); f.fillRect(x - 6, y + 2, 2, 1);
-  f.fillStyle = "#fff"; f.fillRect(x + 1, y - 1, 1, 1);
-}
-
 /* ================= Spielablauf ================= */
-function reset() { obs = []; items = []; speed = 1.5; score = 0; fish = 0; over = false; cat.y = 0; cat.vy = 0; spawnIn = 60; root.querySelector(".a-over").classList.remove("on"); }
-function jump() { if (cat.y === 0 && !over) cat.vy = -3.9; }
-const catBox = () => ({ x: cat.x - 11, y: ground - 17 + cat.y, w: 26, h: 16 });
+function reset() { clearTimeout(restart); buffered = 0; obs = []; speed = 1.5; score = 0; over = false; cat.y = 0; cat.vy = 0; spawnIn = 60; root.querySelector(".a-over").classList.remove("on"); }
+let buffered = 0, restart = 0;   // Sprung kurz vor der Landung gedrückt: wird bei der Landung ausgeführt
+function jump() {
+  if (over) return;
+  if (cat.y === 0) { cat.vy = -4.2; buffered = 0; } else buffered = 8;
+}
+const catBox = () => ({ x: cat.x - 9, y: ground - 15 + cat.y, w: 22, h: 14 });
 const hits = (o) => { const c = catBox(); return c.x < o.x + o.w - 2 && c.x + c.w > o.x + 2 && c.y + c.h > ground - o.h + 1; };
 function step(dt) {
   t += dt; clock += dt * 16.67;
-  if (mode === "play" && (idle += dt) > 360) { mode = "auto"; reset(); root.querySelector(".a-hud").hidden = true; }   // 6 s nichts gedrückt: Automatik
+  if (mode === "play" && !over && (idle += dt) > 360) { mode = "auto"; reset(); root.querySelector(".a-hud").hidden = true; }   // 6 s nichts gedrückt: Automatik
   if (over) return;
-  speed += .00045 * dt; dist += speed * dt; score += .1 * dt * speed / 1.5;
+  speed = Math.min(2.6, speed + .00045 * dt); dist += speed * dt; score += .1 * dt * speed / 1.5;
   cat.vy += .22 * dt; cat.y = Math.min(0, cat.y + cat.vy * dt);
-  if (cat.y === 0 && cat.vy > 0) { if (cat.vy > 1.5) cat.land = 1; cat.vy = 0; }
+  if (cat.y === 0 && cat.vy > 0) { if (cat.vy > 1.5) cat.land = 1; cat.vy = 0; if (buffered > 0) jump(); }
+  buffered = Math.max(0, buffered - dt);
   cat.land = Math.max(0, cat.land - .1 * dt);
   if ((spawnIn -= dt) <= 0) spawn();
   if ((decoIn -= dt) <= 0) spawnDeco();
   for (const o of obs) o.x -= speed * dt;
-  for (const i of items) i.x -= speed * dt;
   for (const d of deco) d.x -= speed * dt;
   for (const tr of trees) tr.x -= speed * tr.layer * dt;
-  obs = obs.filter((o) => o.x > -20); items = items.filter((i) => i.x > -10 && !i.got); deco = deco.filter((d) => d.x > -10); trees = trees.filter((tr) => tr.x > -20);
+  obs = obs.filter((o) => o.x > -20); deco = deco.filter((d) => d.x > -10); trees = trees.filter((tr) => tr.x > -20);
   if (mode === "auto") {
     const n = obs.find((o) => o.x + o.w > cat.x - 8);
     if (n && cat.y === 0 && n.x - (cat.x + 14) < speed * 13) jump();
-    const fi = items.find((i) => i.x > cat.x);
-    if (fi && cat.y === 0 && fi.x - cat.x < speed * 15 && fi.x - cat.x > speed * 8 && !(n && n.x - cat.x < speed * 40)) jump();
   }
-  for (const it of items) { const c = catBox(); if (it.x > c.x && it.x < c.x + c.w + 4 && it.y > c.y - 4 && it.y < c.y + c.h) { it.got = true; fish++; score += 10; } }
   if (exit) cat.x += speed * 2 * dt;
   if (!exit && obs.some(hits)) {
-    if (mode === "auto") obs = obs.filter((o) => !hits(o));
-    else { over = true; hi = Math.max(hi, Math.floor(score)); root.querySelector(".a-over").classList.add("on"); }
+    if (mode === "auto") { bumps++; obs = obs.filter((o) => !hits(o)); }
+    else {
+      over = true; hi = Math.max(hi, Math.floor(score)); root.querySelector(".a-over").classList.add("on");
+      clearTimeout(restart); restart = setTimeout(() => { if (over) { reset(); idle = 0; } }, 3000);   // nach 3 Sekunden geht es von selbst weiter
+    }
   }
 }
 let shown = -1;
@@ -220,8 +220,18 @@ function draw() {
   f.fillStyle = col(sc, "grassD");
   for (let x = -Math.round(dist % 12); x < W; x += 12) { f.fillRect(x, ground - 1, 1, 1); f.fillRect(x + 5, ground + 5 + (x & 4 ? 3 : 0), 2, 1); }
   for (const d of deco) drawDeco(d);
-  for (const it of items) fishDraw(it.x, it.y);
+  // Hindernisse: eigene Ebene, harte Kanten, dunkler Rand
+  ob.clearRect(0, 0, W, H);
+  const keep = f; f = ob;
   for (const o of obs) o.d(Math.round(o.x));
+  f = keep;
+  const oi = ob.getImageData(0, 0, W, H);
+  for (let i = 3; i < oi.data.length; i += 4) oi.data[i] = oi.data[i] > 90 ? 255 : 0;
+  ob.putImageData(oi, 0, 0);
+  si.clearRect(0, 0, W, H); si.globalCompositeOperation = "source-over"; si.drawImage(obC, 0, 0);
+  si.globalCompositeOperation = "source-in"; si.fillStyle = "#2e2a26"; si.fillRect(0, 0, W, H); si.globalCompositeOperation = "source-over";
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]]) f.drawImage(siC, dx, dy);
+  f.drawImage(obC, 0, 0);
   drawCat();
   particles(s);
   // harte Kanten: Halbtransparenz wegrechnen
@@ -242,7 +252,6 @@ function draw() {
   if (mode === "play") {
     root.querySelector(".a-score").textContent = Math.floor(score);
     root.querySelector(".a-hi").textContent = "Rekord " + hi;
-    root.querySelector(".a-fish").textContent = "Fische " + fish;
   }
 }
 let last = 0;
@@ -271,5 +280,5 @@ function start(el) {
 const stop = () => { running = false; };
 // Nach erfolgreicher Anmeldung: Katze rennt aus dem Bild
 const leave = () => new Promise((done) => { exit = 1; mode = "auto"; setTimeout(done, 900); });
-return { start, stop, leave };
+return { start, stop, leave, get bumps() { return bumps; } };
 })();

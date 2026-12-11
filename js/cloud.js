@@ -299,7 +299,7 @@ function showLogin(notice = "") {
   if (!box) {
     box = el("div", "");
     box.id = "auth";
-    box.innerHTML = `<canvas class="a-scene"></canvas><div class="a-ui"><div class="lcard"><div class="lhead"><img alt=""><div><b>Snookpad</b><span class="lsub"><i></i><span class="a-season">Frühling</span></span></div><span class="ldot" title="Verbindung wird geprüft …"></span></div><div class="lview"></div></div></div><div class="a-over"><b>Autsch!</b><br><small>Leertaste oder tippen: neue Runde</small></div><div class="a-hud" hidden><span class="a-fish"></span><span class="a-score"></span><span class="a-hi"></span></div>`;
+    box.innerHTML = `<canvas class="a-scene"></canvas><div class="a-ui"><div class="lcard"><div class="lhead"><img alt=""><div><b>Snookpad</b><span class="lsub"><i></i><span class="a-season">Frühling</span></span></div><span class="ldot" title="Verbindung wird geprüft …"></span></div><div class="lview"></div></div></div><div class="a-over"><b>Autsch!</b><br><small>Leertaste oder tippen: neue Runde</small></div><div class="a-hud" hidden><span class="a-score"></span><span class="a-hi"></span></div>`;
     box.querySelector(".lhead img").src = document.querySelector(".brand .logo img")?.src || "bilder/logo.jpg";
     document.body.append(box);
   }
