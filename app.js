@@ -84,8 +84,9 @@ let ctx = paper;
 // Handy-Ansicht: gilt nur auf schmalen Bildschirmen (gleiche Grenze wie css/08-handy.css)
 const phone = matchMedia("(max-width: 700px)");
 
-const APP_VERSION = "0.36.3";
+const APP_VERSION = "0.36.4";
 const CHANGELOG = [
+  { v: "0.36.4", date: "12.12.2026", behoben: ["Anmeldeseite: Die Katze blieb auf manchen Geräten gleich beim Öffnen stehen"] },
   { v: "0.36.3", date: "11.12.2026", besser: ["Anmeldeseite: Wer nicht mehr klickt, dem nimmt die Katze das Laufen wieder ab"] },
   { v: "0.36.2", date: "11.12.2026", besser: ["Anmeldeseite: Katze springt etwas höher, Hindernisse mit dunklem Rand besser zu sehen", "Selbst spielen ist fairer: genug Abstand zwischen Hindernissen, Sprung kurz vor der Landung wird vorgemerkt, nach einem Treffer läuft die Katze nach 3 Sekunden wieder von selbst; ohne Klick übernimmt nach 2,5 Sekunden die Automatik"], entfernt: ["Fische zum Einsammeln auf der Anmeldeseite"] },
   { v: "0.36.1", date: "11.12.2026", neu: ["Server aktualisiert sich selbst: neue server.js auf GitHub wird innerhalb von 15 Minuten übernommen (Admin › Server zeigt den Stand)"] },
@@ -5126,7 +5127,7 @@ let clock = 0;
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, f) => { const x = hex(a), y = hex(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * f)).join(",")})`; };
 function season() {
-  const p = (clock / SEASON_MS) % 4, i = Math.floor(p), rest = (p - i) * SEASON_MS, b = SEASON_MS - BLEND_MS;
+  const p = ((clock / SEASON_MS) % 4 + 4) % 4, i = Math.floor(p) % 4, rest = (p - i) * SEASON_MS, b = SEASON_MS - BLEND_MS;
   const x = rest > b ? (rest - b) / BLEND_MS : 0;
   return { i, n: (i + 1) % 4, f: x * x * (3 - 2 * x) };   // sanft ein- und auslaufend
 }
@@ -5369,7 +5370,15 @@ function draw() {
   }
 }
 let last = 0;
-function loop(now) { if (!running) return; const dt = Math.min(2.5, (now - last) / 16.67 || 1); last = now; step(dt); draw(); requestAnimationFrame(loop); }
+function loop(now) {
+  if (!running) return;
+  requestAnimationFrame(loop);   // zuerst: ein Fehler in einem Bild hält die Szene nicht an
+  // Der Zeitstempel des ersten Bildes kann vor dem Start liegen: nie rückwärts laufen
+  const dt = Math.max(0, Math.min(2.5, (now - last) / 16.67 || 1));
+  last = now;
+  step(dt);
+  draw();
+}
 function play(e) {
   if (!running) return;
   if (e.type === "keydown" && ((e.code !== "Space" && e.code !== "ArrowUp") || e.target.closest?.("input, button, textarea"))) return;
